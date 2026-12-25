@@ -1,0 +1,137 @@
+import Foundation
+import ServiceManagement
+
+struct CoatOption: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let animal: String
+    let furHex: String
+}
+
+struct CursorStyleOption: Identifiable, Equatable {
+    let id: String
+    let label: String
+    let needsOverlay: Bool
+}
+
+struct ClipOption: Identifiable, Equatable {
+    let id: String
+    let label: String
+}
+
+final class Preferences: ObservableObject {
+    static let shared = Preferences()
+
+    private let defaults = UserDefaults.standard
+
+    private enum Keys {
+        static let isEnabled = "catcursor.isEnabled"
+        static let selectedCoat = "catcursor.selectedCoat"
+        static let companionScale = "catcursor.companionScale"
+        static let cursorStyle = "catcursor.cursorStyle"
+        static let cursorScale = "catcursor.cursorScale"
+        static let reducedMotion = "catcursor.reducedMotion"
+        static let hasLaunchedBefore = "catcursor.hasLaunchedBefore"
+    }
+
+    @Published var isEnabled: Bool {
+        didSet {
+            defaults.set(isEnabled, forKey: Keys.isEnabled)
+            onChanged?()
+        }
+    }
+
+    @Published var selectedCoat: String {
+        didSet {
+            defaults.set(selectedCoat, forKey: Keys.selectedCoat)
+            onChanged?()
+        }
+    }
+
+    /// Default 0.62 gives a compact, unobtrusive companion alongside the real macOS arrow cursor.
+    @Published var companionScale: Double {
+        didSet {
+            let clamped = min(1.30, max(0.35, companionScale))
+            if clamped != companionScale {
+                companionScale = clamped
+                return
+            }
+            defaults.set(companionScale, forKey: Keys.companionScale)
+            onChanged?()
+        }
+    }
+
+    /// Independent mouse cursor customization: "arrow" (default Mac cursor), "laser", "furball", "feather", or custom plugin IDs.
+    @Published var cursorStyle: String {
+        didSet {
+            defaults.set(cursorStyle, forKey: Keys.cursorStyle)
+            onChanged?()
+        }
+    }
+
+    @Published var cursorScale: Double {
+        didSet {
+            let clamped = min(1.80, max(0.60, cursorScale))
+            if clamped != cursorScale {
+                cursorScale = clamped
+                return
+            }
+            defaults.set(cursorScale, forKey: Keys.cursorScale)
+            onChanged?()
+        }
+    }
+
+    @Published var reducedMotion: Bool {
+        didSet {
+            defaults.set(reducedMotion, forKey: Keys.reducedMotion)
+            onChanged?()
+        }
+    }
+
+    @Published var availableCoats: [CoatOption] = []
+    @Published var availableCursorStyles: [CursorStyleOption] = []
+    @Published var availableClips: [ClipOption] = []
+    @Published var currentStateLabel: String = "idle"
+
+    var onChanged: (() -> Void)?
+
+    var isFirstLaunch: Bool {
+        let seen = defaults.bool(forKey: Keys.hasLaunchedBefore)
+        if !seen {
+            defaults.set(true, forKey: Keys.hasLaunchedBefore)
+        }
+        return !seen
+    }
+
+    var launchAtLogin: Bool {
+        get {
+            SMAppService.mainApp.status == .enabled
+        }
+        set {
+            objectWillChange.send()
+            do {
+                if newValue {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {
+                // Ignore registration errors when running unpacked outside /Applications
+            }
+        }
+    }
+
+    private init() {
+        if defaults.object(forKey: Keys.isEnabled) == nil {
+            defaults.set(true, forKey: Keys.isEnabled)
+        }
+        self.isEnabled = defaults.bool(forKey: Keys.isEnabled)
+        self.selectedCoat = defaults.string(forKey: Keys.selectedCoat) ?? "black"
+        let savedScale = defaults.double(forKey: Keys.companionScale)
+        self.companionScale = savedScale > 0 ? savedScale : 0.62
+        self.cursorStyle = defaults.string(forKey: Keys.cursorStyle) ?? "arrow"
+        let savedCursorScale = defaults.double(forKey: Keys.cursorScale)
+        self.cursorScale = savedCursorScale > 0 ? savedCursorScale : 1.0
+        self.reducedMotion = defaults.bool(forKey: Keys.reducedMotion)
+    }
+}
