@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.1
 // Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import AppKit
+import QuartzCore
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -16,9 +17,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var localMonitors: [Any] = []
     private var frameTimer: Timer?
     private var currentFPS: Int = 0
+    private var maxDisplayFPS: Int = 120
     private var lastTickTime: CFTimeInterval = CACurrentMediaTime()
     private var lastObservedCocoaMouse: NSPoint = .zero
     private var idleFramesCount: Int = 0
+    private var chaseFramesRemaining: Int = 0
+    private var leftDownOrigin: NSPoint?
+    private var leftDownTime: CFTimeInterval = 0
+    private var isLeftDragging: Bool = false
+    private var lastPressureStage: Int = 0
+    private var isTickingFrame: Bool = false
+
+    // 2-minute away Screen Protection Scene & privacy-safe keystroke rhythm counter
+    private var screenSceneArmedForCurrentIdle: Bool = true
+    private var isManualScreenScenePreview: Bool = false
+    private var manualSceneGraceUntil: CFTimeInterval = 0
+    private var manualSceneOrigin: NSPoint = .zero
+    private var lastKeyDownCounter: UInt32 = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -46,13 +61,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Seed initial mouse position right beside the live Mac cursor
+        lastKeyDownCounter = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
         let mouse = NSEvent.mouseLocation
         lastObservedCocoaMouse = mouse
+        updateActiveScreenBounds(for: mouse)
         let world = cocoaToWorld(mouse)
         let nowMs = CACurrentMediaTime() * 1000.0
         bridge.pointerMove(x: world.x, y: world.y, nowMs: nowMs)
 
-        applyVisibilityAndFrameRate(targetFPS: 60)
+        applyVisibilityAndFrameRate(targetFPS: maxDisplayFPS)
 
         // Show Settings window on very first launch, or if --settings flag is passed
         if prefs.isFirstLaunch || CommandLine.arguments.contains("--settings") {
@@ -90,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateDesktopBounds() {
         let screens = NSScreen.screens
         guard !screens.isEmpty else { return }
+        maxDisplayFPS = min(120, max(60, screens.map { $0.maximumFramesPerSecond }.max() ?? 60))
         let refMaxY = primaryScreenMaxY
         var minX = Double.infinity
         var minY = Double.infinity
@@ -108,6 +126,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             maxY = max(maxY, sy1)
         }
         bridge.setDesktopBounds(minX: minX, minY: minY, maxX: maxX, maxY: maxY)
+        updateActiveScreenBounds(for: NSEvent.mouseLocation)
+    }
+
+    private func updateActiveScreenBounds(for cocoaPt: NSPoint) {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return }
+        let active = screens.first(where: { NSMouseInRect(cocoaPt, $0.frame, false) })
+            ?? NSScreen.main
+            ?? screens[0]
+        let f = active.frame
+        let refMaxY = primaryScreenMaxY
+        bridge.setActiveScreenBounds(
+            left: Double(f.minX),
+            top: refMaxY - Double(f.maxY),
+            width: Double(f.width),
+            height: Double(f.height)
+        )
+    }
+
+    /// Zero-permission system-wide human idle time across mouse, trackpad, scroll, and keyboard.
+    private func systemHumanIdleSeconds() -> Double {
+        let types: [CGEventType] = [
+            .mouseMoved,
+            .leftMouseDown,
+            .rightMouseDown,
+            .otherMouseDown,
+            .leftMouseDragged,
+            .rightMouseDragged,
+            .scrollWheel,
+            .keyDown,
+            .flagsChanged
+        ]
+        var minIdle = Double.greatestFiniteMagnitude
+        for t in types {
+            let sec = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: t)
+            if sec.isFinite && sec >= 0 && sec < minIdle {
+                minIdle = sec
+            }
+        }
+        return minIdle == .greatestFiniteMagnitude ? 0 : minIdle
+    }
+
+    private func startManualScreenScenePreview() {
+        guard prefs.isEnabled else { return }
+        let mouse = NSEvent.mouseLocation
+        updateActiveScreenBounds(for: mouse)
+        isManualScreenScenePreview = true
+        manualSceneGraceUntil = CACurrentMediaTime() + 0.85
+        manualSceneOrigin = mouse
+        idleFramesCount = 0
+        applyVisibilityAndFrameRate(targetFPS: 60)
+        bridge.startScreenScene()
     }
 
     // MARK: - Engine & Preferences Sync
@@ -160,13 +230,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let timer = Timer(timeInterval: 1.0 / Double(targetFPS), repeats: true) { [weak self] _ in
             self?.tickFrame()
         }
-        timer.tolerance = (targetFPS <= 20) ? 0.012 : 0.002
+        timer.tolerance = (targetFPS >= 90) ? 0.0005 : ((targetFPS <= 20) ? 0.012 : 0.002)
         RunLoop.main.add(timer, forMode: .common)
         frameTimer = timer
     }
 
     private func tickFrame() {
-        guard prefs.isEnabled else { return }
+        guard prefs.isEnabled, !isTickingFrame else { return }
+        isTickingFrame = true
+        defer { isTickingFrame = false }
 
         let now = CACurrentMediaTime()
         let dt = min(0.05, max(1.0 / 240.0, now - lastTickTime))
@@ -181,15 +253,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let world = cocoaToWorld(liveMouse)
             bridge.pointerMove(x: world.x, y: world.y, nowMs: nowMs)
             mouseMoved = true
+            chaseFramesRemaining = 24
         } else {
             mouseMoved = false
+            if chaseFramesRemaining > 0 { chaseFramesRemaining -= 1 }
+        }
+
+        // Privacy-safe zero-permission typing pace detection (reads ONLY anonymous hardware keyDown count, NEVER key content!)
+        let liveKeyCount = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+        let typedThisTick: Bool
+        if liveKeyCount != lastKeyDownCounter {
+            let rawDelta = Int(liveKeyCount &- lastKeyDownCounter)
+            lastKeyDownCounter = liveKeyCount
+            if rawDelta > 0 {
+                bridge.onKeystrokes(count: min(rawDelta, 6), nowMs: nowMs)
+                typedThisTick = true
+            } else {
+                typedThisTick = false
+            }
+        } else {
+            typedThisTick = false
+        }
+
+        // Check system-wide idle timer (mouse + keyboard) for the 2-minute Pet Screen Protection Scene!
+        let sysIdle = systemHumanIdleSeconds()
+        if sysIdle < 1.0 || typedThisTick {
+            screenSceneArmedForCurrentIdle = true
+        }
+        if bridge.isScreenSceneActive() {
+            if isManualScreenScenePreview {
+                let movedDist = hypot(liveMouse.x - manualSceneOrigin.x, liveMouse.y - manualSceneOrigin.y)
+                let afterGrace = now >= manualSceneGraceUntil
+                if typedThisTick || movedDist > (afterGrace ? 6.0 : 28.0) || (afterGrace && sysIdle < 0.2) {
+                    isManualScreenScenePreview = false
+                    bridge.dismissScreenScene()
+                }
+            } else if mouseMoved || typedThisTick || sysIdle < 0.45 {
+                bridge.dismissScreenScene()
+            }
+        } else if prefs.screenSceneEnabled &&
+                  screenSceneArmedForCurrentIdle &&
+                  sysIdle >= prefs.screenSceneDelaySeconds {
+            screenSceneArmedForCurrentIdle = false
+            isManualScreenScenePreview = false
+            updateActiveScreenBounds(for: liveMouse)
+            bridge.startScreenScene()
         }
 
         guard let frame = bridge.stepFrame(dtSec: dt, nowMs: nowMs) else { return }
 
         let refMaxY = primaryScreenMaxY
 
-        // 1. Update Companion Window (sub-pixel offset is already baked into the command buffer)
+        // Synchronize window position + layer redraw in one atomic transaction so fast cursor motion has zero 1-frame skew!
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        companionWindow.setScreenSceneLevel(frame.elevateScreenScene)
         companionWindow.placeInWorld(
             left: frame.winLeft,
             top: frame.winTop,
@@ -210,8 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cursorWindow.placeInWorld(
                 left: frame.cursorWinLeft,
                 top: frame.cursorWinTop,
-                width: frame.cursorWinSize,
-                height: frame.cursorWinSize,
+                width: frame.cursorWinWidth,
+                height: frame.cursorWinHeight,
                 referenceMaxY: refMaxY
             )
             cursorWindow.canvasView.updateCommands(
@@ -226,13 +345,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cursorWindow.orderOut(nil)
         }
 
+        CATransaction.commit()
+
         if prefs.currentStateLabel != frame.state {
             prefs.currentStateLabel = frame.state
         }
 
-        // 3. Adaptive Eco Throttling: stay at full 60 FPS during sit/lieDown transitions,
-        //    and throttle gently to 20 FPS only after peacefully settled in sleep.
-        if !mouseMoved && frame.state == "sleep" && frame.away < 36 {
+        // 3. Three-tier Adaptive Eco Frame Rate:
+        //    - ProMotion 120 FPS (or display max) while actively moving/chasing cursor
+        //    - 60 FPS while awake in place or playing Screen Scene
+        //    - 20 FPS when peacefully settled in sleep
+        if frame.isScreenScene {
+            idleFramesCount = 0
+            let sceneFPS = frame.elevateScreenScene ? 45 : 60
+            if currentFPS != sceneFPS {
+                applyVisibilityAndFrameRate(targetFPS: sceneFPS)
+            }
+        } else if mouseMoved || chaseFramesRemaining > 0 || frame.away > 3.0 {
+            idleFramesCount = 0
+            if currentFPS != maxDisplayFPS {
+                applyVisibilityAndFrameRate(targetFPS: maxDisplayFPS)
+            }
+        } else if frame.state == "sleep" && frame.away < 36 {
             idleFramesCount += 1
             if idleFramesCount > 90 && currentFPS != 20 {
                 applyVisibilityAndFrameRate(targetFPS: 20)
@@ -259,7 +393,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .otherMouseDown,
             .otherMouseUp,
             .otherMouseDragged,
-            .scrollWheel
+            .scrollWheel,
+            .pressure
         ]
 
         if let gm = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
@@ -280,35 +415,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard prefs.isEnabled else { return }
 
         idleFramesCount = 0
-        if currentFPS != 60 {
-            applyVisibilityAndFrameRate(targetFPS: 60)
+        chaseFramesRemaining = 24
+        screenSceneArmedForCurrentIdle = true
+        if currentFPS != maxDisplayFPS && !bridge.isScreenSceneActive() {
+            applyVisibilityAndFrameRate(targetFPS: maxDisplayFPS)
         }
 
         let cocoaPt = NSEvent.mouseLocation
         lastObservedCocoaMouse = cocoaPt
         let world = cocoaToWorld(cocoaPt)
-        let nowMs = CACurrentMediaTime() * 1000.0
+        let now = CACurrentMediaTime()
+        let nowMs = now * 1000.0
+
+        if bridge.isScreenSceneActive() {
+            if isManualScreenScenePreview {
+                let dist = hypot(cocoaPt.x - manualSceneOrigin.x, cocoaPt.y - manualSceneOrigin.y)
+                if now >= manualSceneGraceUntil && (dist > 6.0 || event.type != .mouseMoved) {
+                    isManualScreenScenePreview = false
+                    bridge.dismissScreenScene()
+                } else if dist > 28.0 {
+                    isManualScreenScenePreview = false
+                    bridge.dismissScreenScene()
+                }
+            } else {
+                bridge.dismissScreenScene()
+            }
+        }
 
         switch event.type {
         case .mouseMoved, .rightMouseDragged, .otherMouseDragged:
             bridge.pointerMove(x: world.x, y: world.y, nowMs: nowMs)
+            // Immediate frame step on fresh motion eliminates RunLoop Timer phase latency!
+            if now - lastTickTime >= (0.85 / Double(maxDisplayFPS)) {
+                tickFrame()
+            }
 
         case .leftMouseDragged:
-            bridge.dragStart(x: world.x, y: world.y, nowMs: nowMs)
             bridge.pointerMove(x: world.x, y: world.y, nowMs: nowMs)
+            // Require deliberate drag distance so natural 1-10pt hand micro-movement during
+            // clicks or double-clicks never cancels swats / Double Pounce!
+            if !isLeftDragging {
+                let origin = leftDownOrigin ?? cocoaPt
+                let dist = hypot(cocoaPt.x - origin.x, cocoaPt.y - origin.y)
+                let heldSec = (nowMs / 1000.0) - leftDownTime
+                if dist >= 12.0 || (dist >= 7.0 && heldSec >= 0.15) {
+                    isLeftDragging = true
+                    bridge.dragStart(x: world.x, y: world.y, nowMs: nowMs)
+                }
+            }
+            if now - lastTickTime >= (0.85 / Double(maxDisplayFPS)) {
+                tickFrame()
+            }
 
         case .leftMouseDown:
-            let side = event.modifierFlags.contains(.control) ? "right" : "left"
-            bridge.mouseDown(side: side, x: world.x, y: world.y, nowMs: nowMs)
+            leftDownOrigin = cocoaPt
+            leftDownTime = nowMs / 1000.0
+            isLeftDragging = false
+            lastPressureStage = 1
+            let chordBoth = (NSEvent.pressedMouseButtons & 0x3) == 0x3
+            let side = chordBoth ? "both" : (event.modifierFlags.contains(.control) ? "right" : "left")
+            bridge.mouseDown(
+                side: side,
+                x: world.x,
+                y: world.y,
+                nowMs: nowMs,
+                clickCount: max(1, event.clickCount)
+            )
 
         case .leftMouseUp:
-            bridge.dragEnd()
+            leftDownOrigin = nil
+            lastPressureStage = 0
+            if isLeftDragging {
+                isLeftDragging = false
+                bridge.dragEnd()
+            }
 
         case .rightMouseDown:
-            bridge.mouseDown(side: "right", x: world.x, y: world.y, nowMs: nowMs)
+            let chordBoth = (NSEvent.pressedMouseButtons & 0x3) == 0x3
+            bridge.mouseDown(
+                side: chordBoth ? "both" : "right",
+                x: world.x,
+                y: world.y,
+                nowMs: nowMs,
+                clickCount: max(1, event.clickCount)
+            )
 
         case .otherMouseDown:
-            bridge.mouseDown(side: "both", x: world.x, y: world.y, nowMs: nowMs)
+            bridge.mouseDown(
+                side: "both",
+                x: world.x,
+                y: world.y,
+                nowMs: nowMs,
+                clickCount: max(1, event.clickCount)
+            )
+
+        case .pressure:
+            // Force Touch trackpad deep press (stage 2) naturally triggers Double Pounce!
+            if event.stage >= 2 && lastPressureStage < 2 && !isLeftDragging {
+                lastPressureStage = event.stage
+                bridge.mouseDown(side: "both", x: world.x, y: world.y, nowMs: nowMs, clickCount: 2)
+            } else if event.stage < 2 {
+                lastPressureStage = event.stage
+            }
 
         case .scrollWheel:
             let mult: Double = event.hasPreciseScrollingDeltas ? 1.0 : 16.0
@@ -425,12 +633,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Playful Trick submenu
         let tricksMenu = NSMenu()
         for (id, label) in [
+            ("typing", "Typing Wand Play"),
+            ("pawBoth", "Double Pounce"),
             ("purr360", "Happy Spin"),
             ("spinFall", "Dizzy Tumble"),
-            ("pawBoth", "Double Pounce"),
             ("stretch", "Big Stretch"),
             ("roll", "Barrel Roll"),
-            ("sleep", "Curl Up & Nap")
+            ("sleep", "Curl Up & Nap"),
+            ("screenScene", "Start Full-Screen Ball Scene")
         ] {
             let item = NSMenuItem(title: label, action: #selector(triggerClipMenu(_:)), keyEquivalent: "")
             item.target = self
@@ -488,9 +698,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func triggerClipMenu(_ sender: NSMenuItem) {
         if let clip = sender.representedObject as? String {
-            idleFramesCount = 0
-            applyVisibilityAndFrameRate(targetFPS: 60)
-            bridge.triggerAction(clip)
+            if clip == "screenScene" {
+                startManualScreenScenePreview()
+            } else {
+                idleFramesCount = 0
+                applyVisibilityAndFrameRate(targetFPS: 60)
+                bridge.triggerAction(clip)
+            }
         }
     }
 
@@ -515,9 +729,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 prefs: prefs,
                 bridge: bridge,
                 onTriggerClip: { [weak self] clip in
-                    self?.idleFramesCount = 0
-                    self?.applyVisibilityAndFrameRate(targetFPS: 60)
-                    self?.bridge.triggerAction(clip)
+                    if clip == "screenScene" {
+                        self?.startManualScreenScenePreview()
+                    } else {
+                        self?.idleFramesCount = 0
+                        self?.applyVisibilityAndFrameRate(targetFPS: 60)
+                        self?.bridge.triggerAction(clip)
+                    }
                 },
                 onOpenPlugins: { [weak self] in
                     self?.openPluginsFolder()

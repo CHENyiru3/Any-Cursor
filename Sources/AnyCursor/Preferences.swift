@@ -33,6 +33,8 @@ final class Preferences: ObservableObject {
         static let cursorStyle = "anycursor.cursorStyle"
         static let cursorScale = "anycursor.cursorScale"
         static let reducedMotion = "anycursor.reducedMotion"
+        static let screenSceneEnabled = "anycursor.screenSceneEnabled"
+        static let screenSceneDelaySeconds = "anycursor.screenSceneDelaySeconds"
         static let hasLaunchedBefore = "anycursor.hasLaunchedBefore"
     }
 
@@ -90,6 +92,27 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Automatically blooms the sleeping pet into a full-screen virtual-ball play scene when away from the Mac.
+    @Published var screenSceneEnabled: Bool {
+        didSet {
+            defaults.set(screenSceneEnabled, forKey: Keys.screenSceneEnabled)
+            onChanged?()
+        }
+    }
+
+    /// Idle duration in seconds before the Screen Protection Scene starts (default 120s = 2 minutes).
+    @Published var screenSceneDelaySeconds: Double {
+        didSet {
+            let clamped = min(1800.0, max(15.0, screenSceneDelaySeconds))
+            if clamped != screenSceneDelaySeconds {
+                screenSceneDelaySeconds = clamped
+                return
+            }
+            defaults.set(screenSceneDelaySeconds, forKey: Keys.screenSceneDelaySeconds)
+            onChanged?()
+        }
+    }
+
     @Published var availableCoats: [CoatOption] = []
     @Published var availableCursorStyles: [CursorStyleOption] = []
     @Published var availableClips: [ClipOption] = []
@@ -135,5 +158,11 @@ final class Preferences: ObservableObject {
         let savedCursorScale = defaults.double(forKey: Keys.cursorScale)
         self.cursorScale = savedCursorScale > 0 ? savedCursorScale : 1.0
         self.reducedMotion = defaults.bool(forKey: Keys.reducedMotion)
+        if defaults.object(forKey: Keys.screenSceneEnabled) == nil {
+            defaults.set(true, forKey: Keys.screenSceneEnabled)
+        }
+        self.screenSceneEnabled = defaults.bool(forKey: Keys.screenSceneEnabled)
+        let savedDelay = defaults.double(forKey: Keys.screenSceneDelaySeconds)
+        self.screenSceneDelaySeconds = savedDelay >= 15.0 ? savedDelay : 120.0
     }
 }

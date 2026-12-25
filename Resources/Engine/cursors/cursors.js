@@ -49,6 +49,7 @@
         trail: [],
         pulses: [],
         phase: 0,
+        speed: 0,
         lastX: null,
         lastY: null,
       };
@@ -59,15 +60,18 @@
     },
     step(state, dt, cursorX, cursorY) {
       state.phase = (state.phase + dt * 5.5) % TAU;
+      let instSpeed = 0;
       if (state.lastX != null) {
         const dx = cursorX - state.lastX;
         const dy = cursorY - state.lastY;
         const dist = Math.hypot(dx, dy);
+        instSpeed = dist / Math.max(1e-3, dt);
         if (dist > 0.8) {
           state.trail.push({ x: cursorX, y: cursorY, age: 0 });
           if (state.trail.length > 10) state.trail.shift();
         }
       }
+      state.speed += (instSpeed - state.speed) * (1 - Math.exp(-dt / 0.08));
       state.lastX = cursorX;
       state.lastY = cursorY;
 
@@ -82,9 +86,12 @@
     },
     draw(ctx, state, centerX, centerY, cursorX, cursorY, opts) {
       const scale = (opts && opts.scale) || 1;
-      // Offset slightly (+2, +2) so the pinpoint sits right at the arrow tip without blocking 1px clicks
-      const tipX = centerX + 2;
-      const tipY = centerY + 2;
+      const moving = Math.min(1, (state.speed || 0) / 140);
+      // Sit neatly beside the arrow tip (+9, +10 when hovering still) so neither the glow
+      // nor the overlay window's NSRect ever covers the exact (cursorX, cursorY) hover hotspot!
+      const off = 9.5 - 5.5 * moving;
+      const tipX = centerX + off * scale;
+      const tipY = centerY + (off + 0.5) * scale;
 
       ctx.save();
       ctx.lineCap = "round";
@@ -118,12 +125,14 @@
         ctx.stroke();
       }
 
-      // Subtle breathing halo
-      const shimmer = 1 + 0.08 * Math.sin(state.phase);
+      // Subtle breathing halo (compact 5.8pt radius while hovering still, expanding dynamically in motion)
+      const shimmer = 1 + 0.06 * Math.sin(state.phase);
+      const outerR = (5.8 + 5.7 * moving) * shimmer;
+      const midR = (4.2 + 3.4 * moving) * shimmer;
       const glows = [
-        [11.5 * shimmer, 0.11],
-        [7.6 * shimmer, 0.22],
-        [4.8, 0.48],
+        [outerR, 0.12],
+        [midR, 0.24],
+        [3.4, 0.48],
       ];
       for (const [rad, a] of glows) {
         ctx.beginPath();
@@ -219,14 +228,14 @@
         mat: [0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0, -0.8, 0.6],
         lastX: null,
         lastY: null,
-        ballOffX: 10,
-        ballOffY: 12,
+        ballOffX: 14,
+        ballOffY: 16,
         vx: 0,
         vy: 0,
         bounce: 0,
         tail: Array.from({ length: 6 }, (_, i) => ({
-          x: 10 + i * 3.2,
-          y: 12 + i * 1.8,
+          x: 14 + i * 3.2,
+          y: 16 + i * 1.8,
         })),
       };
     },
@@ -245,8 +254,8 @@
       state.lastY = cursorY;
 
       // Subtle spring lag so the furball dangles & swings naturally from the arrow tip!
-      const targetX = 10 - Math.max(-10, Math.min(10, dx * 0.28));
-      const targetY = 12 - Math.max(-10, Math.min(10, dy * 0.28));
+      const targetX = 14 - Math.max(-10, Math.min(10, dx * 0.28));
+      const targetY = 16 - Math.max(-10, Math.min(10, dy * 0.28));
       const k = 1 - Math.exp(-dt / 0.045);
       state.ballOffX += (targetX - state.ballOffX) * k;
       state.ballOffY += (targetY - state.ballOffY) * k;
@@ -285,8 +294,8 @@
         centerY +
         state.ballOffY * scale -
         Math.sin(state.bounce * Math.PI) * 3.5 * scale;
-      const tipX = centerX + 1.5;
-      const tipY = centerY + 2;
+      const tipX = centerX + 4;
+      const tipY = centerY + 5;
 
       ctx.save();
       ctx.lineCap = "round";
@@ -447,8 +456,8 @@
     },
     draw(ctx, state, centerX, centerY, _cx, _cy, opts) {
       const scale = (opts && opts.scale) || 1;
-      const tipX = centerX + 1.5;
-      const tipY = centerY + 2;
+      const tipX = centerX + 6;
+      const tipY = centerY + 7;
 
       ctx.save();
       ctx.translate(tipX, tipY);

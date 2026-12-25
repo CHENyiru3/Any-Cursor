@@ -14,11 +14,15 @@ struct EngineFrameResult {
     let anchorY: Double
     let state: String
     let away: Double
+    let isScreenScene: Bool
+    let elevateScreenScene: Bool
     let companionBufferPtr: UnsafePointer<Double>?
     let companionCmdLen: Int
     let cursorNeedsOverlay: Bool
     let cursorWinLeft: Double
     let cursorWinTop: Double
+    let cursorWinWidth: Double
+    let cursorWinHeight: Double
     let cursorWinSize: Double
     let cursorX: Double
     let cursorY: Double
@@ -186,12 +190,28 @@ final class JSEngineBridge {
         _ = hostBridge.invokeMethod("setDesktopBounds", withArguments: [minX, minY, maxX, maxY])
     }
 
+    func setActiveScreenBounds(left: Double, top: Double, width: Double, height: Double) {
+        _ = hostBridge.invokeMethod("setActiveScreenBounds", withArguments: [left, top, width, height])
+    }
+
+    func startScreenScene() {
+        _ = hostBridge.invokeMethod("startScreenScene", withArguments: [])
+    }
+
+    func dismissScreenScene() {
+        _ = hostBridge.invokeMethod("dismissScreenScene", withArguments: [])
+    }
+
+    func isScreenSceneActive() -> Bool {
+        hostBridge.invokeMethod("isScreenSceneActive", withArguments: [])?.toBool() ?? false
+    }
+
     func pointerMove(x: Double, y: Double, nowMs: Double) {
         _ = hostBridge.invokeMethod("pointerMove", withArguments: [x, y, nowMs])
     }
 
-    func mouseDown(side: String, x: Double, y: Double, nowMs: Double) {
-        _ = hostBridge.invokeMethod("mouseDown", withArguments: [side, x, y, nowMs])
+    func mouseDown(side: String, x: Double, y: Double, nowMs: Double, clickCount: Int = 1) {
+        _ = hostBridge.invokeMethod("mouseDown", withArguments: [side, x, y, nowMs, clickCount])
     }
 
     func dragStart(x: Double, y: Double, nowMs: Double) {
@@ -204,6 +224,10 @@ final class JSEngineBridge {
 
     func scroll(dx: Double, dy: Double, nowMs: Double) {
         _ = hostBridge.invokeMethod("scroll", withArguments: [dx, dy, nowMs])
+    }
+
+    func onKeystrokes(count: Int, nowMs: Double) {
+        _ = hostBridge.invokeMethod("onKeystrokes", withArguments: [count, nowMs])
     }
 
     func triggerAction(_ clipName: String) {
@@ -236,11 +260,15 @@ final class JSEngineBridge {
             anchorY: res.forProperty("anchorY").toDouble(),
             state: res.forProperty("state").toString() ?? "idle",
             away: res.forProperty("away").toDouble(),
+            isScreenScene: res.forProperty("isScreenScene").toBool(),
+            elevateScreenScene: res.forProperty("elevateScreenScene").toBool(),
             companionBufferPtr: compPtr,
             companionCmdLen: companionCmdLen,
             cursorNeedsOverlay: cursorNeedsOverlay,
             cursorWinLeft: res.forProperty("cursorWinLeft").toDouble(),
             cursorWinTop: res.forProperty("cursorWinTop").toDouble(),
+            cursorWinWidth: res.forProperty("cursorWinWidth").toDouble(),
+            cursorWinHeight: res.forProperty("cursorWinHeight").toDouble(),
             cursorWinSize: res.forProperty("cursorWinSize").toDouble(),
             cursorX: res.forProperty("cursorX").toDouble(),
             cursorY: res.forProperty("cursorY").toDouble(),

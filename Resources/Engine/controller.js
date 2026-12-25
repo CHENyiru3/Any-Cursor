@@ -48,57 +48,55 @@
         dA = { left: ["legFL"], right: ["legFR"], both: ["legFL", "legFR"] },
         yq = ["legFL", "legFR", "legBL", "legBR"],
         pA = {
-          tow: 0.026,
-          towMax: 34,
-          back: 200,
-          backLag: 0.06,
+          tow: 0.012,
+          towMax: 16,
+          back: 280,
+          backLag: 0.038,
           lead: [0.045, 0.115],
-          look: 0.12,
-          turn: 21,
-          turnMax: 17,
-          dash: 0.3,
-          jumpPx: 150,
+          look: 0.1,
+          turn: 30,
+          turnMax: 26,
+          dash: 0.14,
+          jumpPx: 260,
           walkOn: 20,
           walkOff: 9,
-          runOn: 185,
-          runOff: 130,
-          walkRate: 3.5,
-          runRate: 4.6,
+          runOn: 165,
+          runOff: 120,
+          walkRate: 3.6,
+          runRate: 5.2,
           stretch: [1.32, 1.8],
           ease: { walk: 2.4, run: 2.9 },
           stepAt: 9,
           stepMax: 17,
           settleAt: 2.2,
-          sitAfter: 1,
-          sleepAfter: 2.2,
-          faceAfter: 0.5,
+          sitAfter: 5,
+          sleepAfter: 15,
+          faceAfter: 0.85,
           wakePx: 5,
-          runWakePx: 26,
+          runWakePx: 48,
           fastWake: 0.26,
           hard: {
             strokes: 4,
-            within: 1,
-            len: 55,
-            speed: 1100,
-            each: 420,
-            even: 0.25,
+            within: 1.3,
+            len: 58,
+            speed: 1250,
+            each: 350,
+            even: 0.18,
           },
-          soft: {
-            strokes: 3,
-            min: 0.45,
-            within: 2.6,
-            lenMin: 7,
-            lenMax: 200,
-            durMin: 0.06,
-            dur: 0.36,
-            speedMin: 40,
-            speed: 1100,
-            even: 0.3,
-            grow: 1.5,
+          swirl: {
+            hardWindowMs: 1650,
+            hardAngle: 4.0 * uA,
+            consistency: 0.68,
+            minSpan: 18,
+            maxSpan: 360,
+            minAspect: 0.2,
+            hardSpeed: 1220,
           },
-          straight: 1.27,
-          cooldown: 1.2,
-          quiet: 0.35,
+          doubleClickMs: 360,
+          doubleClickPx: 42,
+          straight: 1.62,
+          cooldown: 0.65,
+          quiet: 0.22,
           roll: {
             rate: [1.15, 3],
             px: [250, 4500],
@@ -117,9 +115,102 @@
           this.reset();
         }
         reset() {
-          ((this.S = []), (this.L = null), (this.k = null));
+          ((this.S = []),
+            (this.P = []),
+            (this.swirlHit = null),
+            (this.L = null),
+            (this.k = null));
+        }
+        recordSwirlPoint(eq, CA, LA) {
+          const pts = this.P,
+            last = pts[pts.length - 1];
+          if (last && NA(eq - last.x, CA - last.y) < 3.5) return !1;
+          pts.push({ x: eq, y: CA, t: LA });
+          const cutoff = LA - 1850;
+          while (pts.length > 96 || (pts.length && pts[0].t < cutoff)) pts.shift();
+          if (pts.length < 7) return !1;
+          const sw = pA.swirl;
+          let pathLen = 0,
+            minX = eq,
+            maxX = eq,
+            minY = CA,
+            maxY = CA;
+          for (let i = pts.length - 1; i >= 1; i--) {
+            const p1 = pts[i],
+              p0 = pts[i - 1],
+              ageMs = LA - p0.t;
+            if (ageMs > sw.hardWindowMs) break;
+            if (p1.t - p0.t > 260) break;
+            const seg = NA(p1.x - p0.x, p1.y - p0.y);
+            if (seg < 1e-3) continue;
+            pathLen += seg;
+            if (p0.x < minX) minX = p0.x;
+            if (p0.x > maxX) maxX = p0.x;
+            if (p0.y < minY) minY = p0.y;
+            if (p0.y > maxY) maxY = p0.y;
+            if (pts.length - i < 8 || ageMs < 110) continue;
+            const bw = maxX - minX,
+              bh = maxY - minY,
+              span = NA(bw, bh),
+              aspect = gA(bw, bh) / eA(1, eA(bw, bh));
+            if (
+              span < sw.minSpan ||
+              span > sw.maxSpan ||
+              aspect < sw.minAspect ||
+              pathLen > span * 8.5
+            )
+              continue;
+            const cx = (minX + maxX) * 0.5,
+              cy = (minY + maxY) * 0.5,
+              rx = eA(4, bw * 0.5),
+              ry = eA(4, bh * 0.5);
+            let signedPhi = 0,
+              absPhi = 0,
+              shoelace2 = 0,
+              minR2 = 1e9,
+              prevPhi = null,
+              prevX = 0,
+              prevY = 0;
+            for (let k = i - 1; k < pts.length; k++) {
+              const dxC = pts[k].x - cx,
+                dyC = pts[k].y - cy,
+                nx = dxC / rx,
+                ny = dyC / ry,
+                r2 = nx * nx + ny * ny;
+              if (r2 < minR2) minR2 = r2;
+              const phi = HA(ny, nx);
+              if (prevPhi !== null) {
+                const dPhi = XA(phi - prevPhi);
+                signedPhi += dPhi;
+                absPhi += Vq(dPhi);
+                shoelace2 += prevX * dyC - dxC * prevY;
+              }
+              prevPhi = phi;
+              prevX = dxC;
+              prevY = dyC;
+            }
+            const normArea = Vq(shoelace2) / (4 * rx * ry),
+              consistency = Vq(signedPhi) / (absPhi + 1e-5),
+              dtSec = eA(0.05, ageMs / 1e3),
+              speed = pathLen / dtSec;
+            if (minR2 < 0.09 || normArea < 0.45 || consistency < sw.consistency)
+              continue;
+            if (Vq(signedPhi) >= sw.hardAngle && speed >= sw.hardSpeed) {
+              this.swirlHit = {
+                kind: "hard",
+                n: 4,
+                x: cx,
+                y: cy,
+                len: span * 0.65,
+                t: LA,
+              };
+              return !0;
+            }
+          }
+          return !1;
         }
         add(eq, CA, LA) {
+          const swirlReady = this.recordSwirlPoint(eq, CA, LA);
           const IA = this.L;
           if (!IA)
             return (
@@ -134,59 +225,94 @@
                 path: 0,
                 pathE: 0,
               }),
-              !1
+              swirlReady
             );
           const UA = NA(eq - IA.x, CA - IA.y),
             mA = this.k;
-          if (UA < 2.5)
-            return (NA(mA.ex - mA.px, mA.ey - mA.py) < 4 && (mA.pt = LA), !1);
+          if (UA < 2)
+            return (
+              NA(mA.ex - mA.px, mA.ey - mA.py) < 2.5 && (mA.pt = LA),
+              swirlReady
+            );
           ((this.L = { x: eq, y: CA, t: LA }), (mA.path += UA));
           const lq = mA.ex - mA.px,
             xq = mA.ey - mA.py,
             Mq = NA(lq, xq);
-          if (Mq < 4)
+          if (Mq < 3.5)
             return (
               (mA.ex = eq),
               (mA.ey = CA),
               (mA.et = LA),
               (mA.pathE = mA.path),
-              !1
+              swirlReady
             );
           const vq = ((eq - mA.ex) * lq + (CA - mA.ey) * xq) / Mq;
-          return vq >= 0
-            ? ((mA.ex = eq),
+          if (vq >= 0) {
+            ((mA.ex = eq),
               (mA.ey = CA),
               (mA.et = LA),
-              (mA.pathE = mA.path),
-              !1)
-            : -vq < eA(5, 0.1 * Mq)
-              ? !1
-              : (this.S.push({
-                  len: Mq,
-                  dur: eA(0.004, (mA.et - mA.pt) / 1e3),
-                  path: mA.pathE,
-                  ux: lq / Mq,
-                  uy: xq / Mq,
-                  t0: mA.pt,
-                  t: mA.et,
-                  mx: (mA.ex + mA.px) / 2,
-                  my: (mA.ey + mA.py) / 2,
-                }),
-                this.S.length > 24 && this.S.shift(),
-                (this.k = {
-                  px: mA.ex,
-                  py: mA.ey,
-                  pt: mA.et,
-                  ex: eq,
-                  ey: CA,
-                  et: LA,
-                  path: NA(eq - mA.ex, CA - mA.ey),
-                  pathE: NA(eq - mA.ex, CA - mA.ey),
-                }),
-                !0);
+              (mA.pathE = mA.path));
+            const liveLen = NA(mA.ex - mA.px, mA.ey - mA.py);
+            return swirlReady || (this.S.length >= 2 && liveLen >= pA.hard.len * 0.6);
+          }
+          return -vq < eA(3.5, 0.08 * Mq)
+            ? swirlReady
+            : (this.S.push({
+                len: Mq,
+                dur: eA(0.004, (mA.et - mA.pt) / 1e3),
+                path: mA.pathE,
+                ux: lq / Mq,
+                uy: xq / Mq,
+                t0: mA.pt,
+                t: mA.et,
+                mx: (mA.ex + mA.px) / 2,
+                my: (mA.ey + mA.py) / 2,
+              }),
+              this.S.length > 24 && this.S.shift(),
+              (this.k = {
+                px: mA.ex,
+                py: mA.ey,
+                pt: mA.et,
+                ex: eq,
+                ey: CA,
+                et: LA,
+                path: NA(eq - mA.ex, CA - mA.ey),
+                pathE: NA(eq - mA.ex, CA - mA.ey),
+              }),
+              !0);
         }
-        chain(eq, CA) {
+        chain(eq, CA, nowMs) {
           const LA = [];
+          // Include the live in-progress stroke once it opposes the last reversal so 3-stroke wiggles
+          // and 4-stroke shakes fire right on the final stroke without needing an extra turnaround!
+          const cur = this.k,
+            prev = this.S[this.S.length - 1];
+          if (cur && prev && (nowMs == null || nowMs - cur.et < 220)) {
+            const dx = cur.ex - cur.px,
+              dy = cur.ey - cur.py,
+              cLen = NA(dx, dy),
+              cDur = eA(0.008, (cur.et - cur.pt) / 1e3);
+            if (
+              cLen >= eA(eq, prev.len * 0.52) &&
+              cDur <= CA &&
+              cur.pathE / cLen <= pA.straight + (cLen < 40 ? 6 : 2.5) / cLen &&
+              (dx / cLen) * prev.ux + (dy / cLen) * prev.uy <= -0.42 &&
+              cur.pt - prev.t <= 220
+            ) {
+              LA.push({
+                len: cLen,
+                dur: cDur,
+                path: cur.pathE,
+                ux: dx / cLen,
+                uy: dy / cLen,
+                t0: cur.pt,
+                t: cur.et,
+                mx: (cur.ex + cur.px) / 2,
+                my: (cur.ey + cur.py) / 2,
+                live: !0,
+              });
+            }
+          }
           for (let IA = this.S.length - 1; IA >= 0; IA--) {
             const UA = this.S[IA],
               mA = LA[LA.length - 1];
@@ -194,9 +320,9 @@
               UA.len < eq ||
               UA.dur > CA ||
               UA.path / UA.len >
-                pA.straight + (UA.len < 32 ? 4.5 : 1.5) / UA.len ||
+                pA.straight + (UA.len < 40 ? 6 : 2.5) / UA.len ||
               (mA &&
-                (UA.ux * mA.ux + UA.uy * mA.uy > -0.78 || mA.t0 - UA.t > 60))
+                (UA.ux * mA.ux + UA.uy * mA.uy > -0.42 || mA.t0 - UA.t > 220))
             )
               break;
             LA.push(UA);
@@ -204,12 +330,20 @@
           return LA;
         }
         read(eq) {
+          if (this.swirlHit && eq - this.swirlHit.t < 280 && this.swirlHit.kind === "hard") {
+            return Object.assign({}, this.swirlHit, { hold: !1 });
+          }
           const CA = pA.hard,
-            LA = pA.soft,
-            IA = this.chain(LA.lenMin, 0.6),
-            UA = this.k,
-            mA = IA.length && eq - IA[0].t < 420 ? IA : [],
-            lq = { kind: null, n: mA.length, x: 0, y: 0, len: 0 };
+            IA = this.chain(CA.len * 0.45, 0.55, eq),
+            mA = IA.length && eq - IA[0].t < 460 ? IA : [],
+            lq = {
+              kind: null,
+              n: mA.length,
+              x: 0,
+              y: 0,
+              len: 0,
+              hold: !1,
+            };
           if (!mA.length) return lq;
           const xq = mA.slice(0, 2);
           for (const oq of xq)
@@ -232,40 +366,19 @@
             )
               return ((lq.kind = "hard"), lq);
           }
-          const pq = mA.filter(
-            (oq) =>
-              eq - oq.t0 < LA.within * 1e3 &&
-              oq.len <= LA.lenMax &&
-              oq.dur >= LA.durMin,
-          );
-          if (
-            pq.length >= LA.strokes &&
-            pq.length === mA.slice(0, pq.length).length &&
-            pq[pq.length - 1] === mA[pq.length - 1]
-          ) {
-            const oq = Mq(pq, (w) => w.len),
-              Hq = Mq(pq, (w) => w.dur),
-              jq = pq.length,
-              GA = (w) => Mq(w, (H) => H.len) / Mq(w, (H) => H.dur),
-              rV = pq.slice(0, LA.strokes),
-              aV = NA(
-                rV[0].mx - rV[rV.length - 1].mx,
-                rV[0].my - rV[rV.length - 1].my,
-              ),
-              mV = eA(0.03, (UA.et - UA.pt) / 1e3),
-              $A = NA(UA.ex - UA.px, UA.ey - UA.py),
-              MV =
-                GA(pq.slice(0, 2)) > LA.grow * GA(pq.slice(2)) ||
-                ($A > 0.6 * pq[0].len && $A / mV > (LA.grow * 1.25 * oq) / Hq);
-            (eq - pq[jq - 1].t0) / 1e3 >= LA.min &&
-              Hq / jq <= LA.dur &&
-              oq / Hq >= LA.speedMin &&
-              oq / Hq < LA.speed &&
-              GA(pq.slice(0, 2)) < LA.speed &&
-              vq(rV) >= LA.even &&
-              aV < (1.1 * oq) / jq &&
-              !MV &&
-              (lq.kind = "soft");
+          // Also allow a crisp 3-stroke ultra-fast wide whip (>= 1450 px/s, >= 72 px)
+          if (mA.length >= 3) {
+            const oq = mA.slice(0, 3),
+              Hq = Mq(oq, (GA) => GA.len),
+              jq = Mq(oq, (GA) => GA.dur);
+            if (
+              jq <= 0.85 &&
+              Hq / 3 >= 72 &&
+              Hq / jq >= 1450 &&
+              oq.every((GA) => GA.len / GA.dur >= 550) &&
+              vq(oq) >= 0.25
+            )
+              return ((lq.kind = "hard"), lq);
           }
           return lq;
         }
@@ -372,7 +485,7 @@
           (eq.hit = IA.hit || 0.4),
           (eq.reach =
             ((IA.reach && IA.reach.z) || ZA.pawLeft.pose(eq.hit).legFL.z) +
-            1.8),
+            31),
           (eq.spin =
             ((ZA.loading.pose(0.02).spinner.phase -
               ZA.loading.pose(0).spinner.phase +
@@ -457,7 +570,17 @@
           TA = null,
           yA = "idle",
           sq = null,
-          kA = null;
+          kA = null,
+          lastPress = { t: -1e9, x: 0, y: 0, count: 0, side: "left" },
+          typeSt = {
+            hist: [],
+            lastAt: -1e9,
+            demoUntil: -1e9,
+            rateHz: 3.2,
+            phaseBoost: 0,
+            lastPhase: 0,
+            toyAlpha: 0,
+          };
         const zA = { d: 0, dir: 1, rate: 0, until: -1e9, demo: -1e9 },
           _q = new Float64Array(hV),
           Pq = new Float64Array(hV),
@@ -512,13 +635,15 @@
         function gq(t) {
           const Q = (H = rV.read(t));
           (Q.n >= 2 && (f = t),
-            Q.kind &&
-              (hA.name === "spinFall" ||
+            Q.kind === "hard" &&
+              (iV(hA.name) ||
                 kA ||
                 !rA ||
                 t < wA ||
-                (Q.kind === "soft" && (s || t < l || hA.name === "purr360")) ||
-                ((Y = Q.kind === "hard" ? "spinFall" : "purr360"), (rA = !1))));
+                t < l ||
+                ((Y = Math.random() < 0.5 ? "purr360" : "spinFall"),
+                (rA = !1),
+                (rV.swirlHit = null))));
         }
         function wq() {
           const t = NA(pq(GA.x) - o.x, oq(GA.y) - o.z) - IA;
@@ -539,7 +664,7 @@
         function e() {
           (rV.reset(), (H = { n: 0, kind: null }), (GA.seen = !1));
         }
-        function r(t, Q, M, p) {
+        function r(t, Q, M, p, clickCount) {
           if (
             (Bq[t] || (t = "left"),
             isFinite(Q) && isFinite(M) && Q != null && M != null && uV(Q, M, p),
@@ -551,15 +676,42 @@
             (KA = 0),
             !(hA.name === "spinFall" || (kA && kA.on)))
           ) {
+            const pressTime = p != null && isFinite(p) ? p : aV,
+              dtMs = pressTime - lastPress.t,
+              dist = NA(GA.x - lastPress.x, GA.y - lastPress.y),
+              isRapid =
+                (clickCount != null && clickCount >= 2 && dist <= pA.doubleClickPx * 1.3) ||
+                (dtMs >= 22 && dtMs <= pA.doubleClickMs && dist <= pA.doubleClickPx);
+            let resolvedSide = t,
+              isUpgrade = !1;
+            if (t === "both") {
+              lastPress = { t: pressTime, x: GA.x, y: GA.y, count: 2, side: "both" };
+              isUpgrade = !0;
+            } else if (isRapid) {
+              const nextCount = lastPress.count + 1;
+              lastPress = { t: pressTime, x: GA.x, y: GA.y, count: nextCount, side: t };
+              if (nextCount % 2 === 0) {
+                resolvedSide = "both";
+                isUpgrade = !0;
+              } else {
+                resolvedSide = t === "left" ? "right" : "left";
+              }
+            } else {
+              lastPress = { t: pressTime, x: GA.x, y: GA.y, count: 1, side: t };
+            }
             if (TA) {
-              (TA.push(t), TA.length > 3 && TA.shift());
+              if (isUpgrade && TA.length && TA[TA.length - 1] !== "both") {
+                TA[TA.length - 1] = "both";
+              } else {
+                (TA.push(resolvedSide), TA.length > 3 && TA.shift());
+              }
               return;
             }
             if (I) {
-              (y(!0), (TA = [t]));
+              (y(!0), (TA = [resolvedSide]));
               return;
             }
-            F(t);
+            F(resolvedSide, isUpgrade);
           }
         }
         function y(t) {
@@ -583,10 +735,11 @@
                   hA.full &&
                   (hA.t > CA.riseAt ? M(0.16) : (hA.full = !1));
         }
-        function F(t) {
+        function F(t, upgradeToBoth) {
           if (
             (hA.name === "purr360" && qV("idle", 0.12),
             (cV(hA.name) ||
+              hA.name === "typing" ||
               hA.name === "wake" ||
               hA.name === "loading" ||
               hA.name === "roll") &&
@@ -594,6 +747,18 @@
             !R)
           ) {
             ((R = { side: t, t: 0, hit: !1 }), (YA = []));
+            return;
+          }
+          // Smoothly morph an in-flight pre-hit single swat directly into a crisp two-paw Double Punch!
+          if (upgradeToBoth && t === "both" && R.side !== "both" && !R.hit) {
+            R.fromSide = R.side;
+            R.morph = 0;
+            R.side = "both";
+            R.t = gA(R.t, 0.22);
+            return;
+          }
+          if (upgradeToBoth && t === "both") {
+            YA.length ? (YA[0] = "both") : YA.push("both");
             return;
           }
           YA.length < 3 ? YA.push(t) : (YA[2] = t);
@@ -696,6 +861,17 @@
             ((tV = aV + 4e3), Q());
             return;
           }
+          if (t === "typing") {
+            typeSt.demoUntil = aV + 3600;
+            typeSt.lastAt = aV;
+            typeSt.rateHz = 5.4;
+            typeSt.phaseBoost = 0.25;
+            const goalYaw = S();
+            Vq(XA(goalYaw - q)) > 0.18 && (Z = { to: goalYaw, w: 220 / IA });
+            qV("typing", 0.2, 0.08);
+            Q();
+            return;
+          }
           if (t === "walk" || t === "run") {
             const p = t === "run" && !mA,
               J = p ? 135 : 46,
@@ -757,8 +933,8 @@
         }
         function S() {
           const t = XA(q),
-            Q = -1.35,
-            M = -0.5,
+            loMag = 0.58,
+            hiMag = 1.38,
             p = (D) => {
               const U = Hq(pq(GA.x) - IA * z(D)),
                 k = jq(oq(GA.y) - IA * aA(D)),
@@ -770,15 +946,16 @@
                 (k > loY + 60 * UA && k < xq ? 0 : 50)
               );
             };
-          if (t > Q && t < M && !p(t)) return t;
+          if (Vq(t) > loMag && Vq(t) < hiMag && !p(t)) return t;
           let J = null,
             u = 1e9;
           for (let D = -20; D <= 20; D++) {
             const U = (D * uA) / 20,
-              k =
-                Vq(XA(U - t)) +
-                3 * Vq(XA(U - jA(U, Q + 0.25, M - 0.25))) +
-                p(U);
+              prefBand =
+                U >= 0
+                  ? jA(U, loMag + 0.18, hiMag - 0.18)
+                  : jA(U, -(hiMag - 0.18), -(loMag + 0.18)),
+              k = Vq(XA(U - t)) + 3 * Vq(XA(U - prefBand)) + p(U);
             k < u && ((u = k), (J = U));
           }
           return J;
@@ -826,10 +1003,10 @@
             let d = u - IA,
               BA;
             (I
-              ? ((I.max = eA(I.max, d / 0.35)),
-                (I.v = gA(I.v + (I.max / 0.07) * t, I.max, d / 0.055 + 40)),
+              ? ((I.max = eA(I.max, d / 0.16)),
+                (I.v = gA(I.v + (I.max / 0.04) * t, I.max, d / 0.032 + 60)),
                 (BA = eA(0, d - I.v * t)),
-                BA < 5 && (I = null))
+                BA < 4 && (I = null))
               : (BA = gA(d * vA(-t / pA.tow), pA.towMax)),
               (o.x += (p / u) * (d - BA)),
               (o.z += (J / u) * (d - BA)));
@@ -846,8 +1023,8 @@
                 pA.back *
                 (nA / (NA(x, iA * Jq) || 1)) *
                 WA *
-                (1 - 0.92 * iq(260, 700, D)) *
-                (u < IA + 0.5 ? 1 : 0.4) *
+                (1 - 0.65 * iq(350, 1100, D)) *
+                (u < IA + 0.5 ? 1 : 0.55) *
                 (j ? 0.15 : 1),
               cq = iq(4, 13, L) * (1 - iq(95, 125, D)),
               VA = M.x * d + M.z * BA,
@@ -911,9 +1088,10 @@
             ),
             D = J > u;
           if (
-            (H.n && aV - f > pA.quiet * 1e3 && (H = { n: 0, kind: null }),
+            (H.n && aV - f > pA.quiet * 1e3 && (H = { n: 0, kind: null, hold: !1 }),
             aV - f > pA.quiet * 1e3 &&
               aV > wA &&
+              aV > l &&
               !iV(hA.name) &&
               ((rA = !0), (s = !1)),
             kA && ((qq = 0), aV > kA.until && i()),
@@ -921,7 +1099,7 @@
           ) {
             const xA = Y;
             ((Y = null),
-              (xA === "purr360" && hA.name === "spinFall") ||
+              iV(hA.name) ||
                 ((R = null),
                 (YA = []),
                 (TA = null),
@@ -931,8 +1109,9 @@
                 qV(xA, 0.1),
                 (hA.hx = $A > 0 ? MV : C.x),
                 (hA.hz = $A > 0 ? w : C.z),
-                (hA.len = pq(H.len || 40)),
-                xA === "purr360" && ((rA = !0), (hA.far = 0)),
+                (hA.len = pq(H.len || 80)),
+                xA === "purr360" && (hA.far = 0),
+                (rA = !1),
                 (s = !0)));
           }
           (t > 0 &&
@@ -945,6 +1124,7 @@
             U &&
             hA.name !== "roll" &&
             hA.name !== "spinFall" &&
+            !(hA.name === "purr360" && hA.t < 0.65) &&
             !R &&
             !TA &&
             !kA
@@ -972,6 +1152,7 @@
                 (P = 0),
                 (wA = aV + pA.cooldown * 1e3),
                 (rA = !1),
+                rV.reset(),
                 NA(pq(GA.x) - o.x, oq(GA.y) - o.z) > IA + 30 && wq()));
           else if (k.name === "purr360") {
             ((k.t += t / v),
@@ -979,20 +1160,25 @@
               (Gq.x = GA.x),
               (Gq.y = GA.y),
               (k.far =
-                NA(pq(GA.x) - k.hx, oq(GA.y) - k.hz) > eA(80, k.len * 1.2)
+                k.t > 0.55 &&
+                NA(pq(GA.x) - k.hx, oq(GA.y) - k.hz) > eA(220, k.len * 2.8)
                   ? k.far + t
                   : 0));
-            const xA = k.far > 0.14;
+            const xA = k.far > 0.3;
             (k.t >= 1 || xA) &&
-              (qV("idle", xA ? 0.14 : 0.1),
+              (qV("idle", xA ? 0.16 : 0.12),
               (lA = "idle"),
               (P = 0),
-              (l = aV + pA.cooldown * 1e3));
+              (l = aV + pA.cooldown * 1e3),
+              (wA = eA(wA, l)),
+              (rA = !1),
+              rV.reset(),
+              NA(pq(GA.x) - o.x, oq(GA.y) - o.z) > IA + 30 && wq());
           } else if (k.name === "wake") {
             const xA = !k.full;
             ((k.t += t / (xA ? pA.fastWake / CA.riseAt : N.duration)),
               k.full &&
-                (J > eA(pA.runWakePx, KA) || (p > 260 && J > KA + 8)) &&
+                (J > eA(pA.runWakePx, KA) || (p > 380 && J > KA + 14)) &&
                 y(!0),
               (xA ? k.t >= CA.riseAt : k.t >= 1) &&
                 (qV("idle", xA ? 0.18 : 0.05),
@@ -1005,14 +1191,42 @@
           } else if (cV(k.name))
             ((k.t += t / N.duration),
               D || (kq && !R)
-                ? y(J > pA.runWakePx || p > 260 || kq)
+                ? y(J > pA.runWakePx || p > 380 || kq)
                 : k.name === "lieDown" && k.t >= 1
                   ? qV("sleep", 0.05)
                   : k.name === "sit" &&
                     qq > pA.sleepAfter &&
                     qV("lieDown", 0.12, CA.sitAt));
           else if (k.name === "loading") k.t += t / N.duration;
-          else if (k.name === "roll") {
+          else if (k.name === "typing") {
+            qq = 0;
+            const demoOn = aV < typeSt.demoUntil,
+              typingLive = demoOn || aV - typeSt.lastAt < 920;
+            if (D || R || (kA && kA.on) || U) {
+              typeSt.demoUntil = -1e9;
+              typeSt.lastAt = -1e9;
+              typeSt.phaseBoost = 0;
+              qV("idle", 0.14);
+              lA = "idle";
+              P = 0;
+            } else if (!typingLive) {
+              qV("idle", 0.26);
+              lA = "idle";
+              P = 0;
+              Gq.x = GA.x;
+              Gq.y = GA.y;
+              KA = 0;
+            } else {
+              if (demoOn) typeSt.rateHz = 5.4;
+              const settle = demoOn
+                  ? 1
+                  : jA(1 - (aV - typeSt.lastAt - 360) / 560, 0.28, 1),
+                boostStep = typeSt.phaseBoost * (1 - vA(-t / 0.055));
+              typeSt.phaseBoost -= boostStep;
+              k.t += t * (typeSt.rateHz * 0.42 * settle) + boostStep;
+              typeSt.lastPhase = Eq(k.t);
+            }
+          } else if (k.name === "roll") {
             const xA = pA.roll;
             qq = 0;
             const uq = U
@@ -1045,7 +1259,7 @@
             Z && J > 0 && (Z = null)),
             (R || I || QA) && (qq = gA(qq, 0.05)));
           const oA = kq || aV < tV,
-            tA = !kA && H.n >= 2 && !iV(hA.name) && !QA;
+            tA = !kA && !!H.hold && p < 900 && !iV(hA.name) && !QA;
           kA &&
             (kA.off += ((kA.on ? kA.dy : 0) - kA.off) * (1 - vA(-t / 0.06)));
           const qA = pq(GA.x),
@@ -1058,11 +1272,13 @@
             ($A < 0.02 && ((MV = xA), (w = uq)),
               (MV += (xA - MV) * (1 - vA(-t / 0.1))),
               (w += (uq - w) * (1 - vA(-t / 0.1))),
-              NA(qA - MV, AA - w) > pq(H.len) * 1.25 + 40 &&
-                (H = { n: 0, kind: null }));
+              NA(qA - MV, AA - w) > gA(95, pq(H.len) * 0.95 + 24) &&
+                (H = { n: 0, kind: null, hold: !1 }));
           }
           if (
-            (($A += ((tA ? 1 : 0) - $A) * (1 - vA(-t / 0.05))),
+            (($A +=
+              ((tA ? 1 : 0) - $A) *
+              (1 - vA(-t / (tA ? 0.05 : p > 500 ? 0.014 : 0.03)))),
             $A < 0.003 && ($A = 0),
             $A &&
               ((RA.x = OA(RA.x, MV, $A)),
@@ -1122,6 +1338,7 @@
               (a = q)),
             hA.name !== "spinFall" &&
               !cV(hA.name) &&
+              !(hA.name === "typing" && !Z) &&
               !(hA.name === "wake" && hA.full))
           ) {
             const xA = eA(1, Math.ceil(t / 0.006)),
@@ -1365,6 +1582,11 @@
                             ? "walk"
                             : lA
                           : Sq;
+          const wantToy = Sq === "typing" ? 1 : 0;
+          typeSt.toyAlpha +=
+            (wantToy - typeSt.toyAlpha) *
+            (1 - vA(-t / (wantToy ? 0.08 : 0.11)));
+          typeSt.toyAlpha < 0.005 && (typeSt.toyAlpha = 0);
           if (
             ((IV = {
               pose: VA,
@@ -1373,6 +1595,14 @@
               scale: UA,
               state: nq,
               hotspot: { x: GA.x, y: GA.y },
+              typing:
+                typeSt.toyAlpha > 0.01
+                  ? {
+                      alpha: typeSt.toyAlpha,
+                      phase: Sq === "typing" ? Eq(hA.t) : typeSt.lastPhase,
+                      rateHz: typeSt.rateHz,
+                    }
+                  : null,
               grip:
                 kA && kA.g > 0.02
                   ? { x: Hq(kA.x), y: jq(kA.z), g: kA.g, on: kA.on }
@@ -1393,27 +1623,41 @@
         }
         function T(t, Q) {
           const M = () => Bq[R.side],
-            p = YA.length ? 1.7 : 1;
+            p = YA.length ? 1.65 : 1;
           if (
             ((R.t += (Q / LA[M()].duration) * (R.t < CA.hit ? p : p * 1.25)),
+            R.fromSide &&
+              ((R.morph = gA(1, (R.morph || 0) + Q / 0.075)),
+              R.morph >= 1 && (R.fromSide = null)),
             R.t >= CA.hit &&
               !R.hit &&
               ((R.hit = !0), (R.now = !0), (R.hx = C.x), (R.hz = C.z)),
             YA.length &&
               R.hit &&
               !R.now &&
-              R.t > CA.hit + 0.08 &&
-              ((R = { side: YA.shift(), t: 0.1, hit: !1, chained: !0 }),
-              yV(0.07)),
+              R.t > CA.hit + 0.045 &&
+              ((R = { side: YA.shift(), t: 0.08, hit: !1, chained: !0 }),
+              yV(0.065)),
             R.t >= 1)
           ) {
             ((R = null), (qq = 0));
             return;
           }
-          const J = LA[M()],
-            u = J.pose(R.t, q),
-            D = J.pose(0, q),
-            U = dA[R.side],
+          const J = LA[M()];
+          let u = J.pose(R.t, q),
+            D = J.pose(0, q);
+          if (R.fromSide && LA[Bq[R.fromSide]]) {
+            const prevClip = LA[Bq[R.fromSide]],
+              uPrev = prevClip.pose(R.t, q),
+              wMorph = iq(0, 1, R.morph || 0);
+            for (const part in u) {
+              if (part === "spinner" || part === "shadow") continue;
+              for (const kProp in u[part]) {
+                u[part][kProp] = OA(uPrev[part][kProp], u[part][kProp], wMorph);
+              }
+            }
+          }
+          const U = dA[R.side],
             k = lA === "idle" ? 0 : 1;
           R.mv = R.mv == null ? k : R.mv + (k - R.mv) * (1 - vA(-Q / 0.05));
           const N = (R.chained ? 1 : iq(0, 0.1, R.t)) * (1 - iq(0.76, 1, R.t)),
@@ -1603,7 +1847,7 @@
               let eV = C.x - (o.x + IA * gV),
                 nq = C.z - (o.z + IA * oV);
               const xA = NA(eV, nq),
-                uq = 26;
+                uq = 58;
               (xA > uq && ((eV *= uq / xA), (nq *= uq / xA)),
                 (kA.x = o.x + IA * gV + eV),
                 (kA.z = o.z + IA * oV + nq),
@@ -1625,7 +1869,7 @@
               let Nq = Cq - (o.x + pV.x * xA + PA * uq),
                 RV = Dq - (o.z - pV.x * uq + PA * xA);
               const kV = NA(Nq, RV),
-                UV = 26;
+                UV = 58;
               (kV > UV && ((Nq *= UV / kV), (RV *= UV / kV)),
                 (R.cx = Nq * nq),
                 (R.cz = RV * nq),
@@ -1657,6 +1901,45 @@
           trigger: h,
           update: W,
           pointerLeave: e,
+          typeKey(count, nowArg) {
+            const kNow = nowArg != null && isFinite(nowArg) ? nowArg : aV,
+              nKeys = jA(+count || 1, 1, 6);
+            for (let idx = 0; idx < nKeys; idx++) {
+              typeSt.hist.push(kNow - (nKeys - 1 - idx) * 18);
+            }
+            const cutoff = kNow - 1650;
+            while (typeSt.hist.length > 32 || (typeSt.hist.length && typeSt.hist[0] < cutoff)) {
+              typeSt.hist.shift();
+            }
+            if (typeSt.hist.length >= 2) {
+              const spanSec = eA(0.065, (kNow - typeSt.hist[0]) / 1e3),
+                instHz = jA((typeSt.hist.length - 1) / spanSec, 1.2, 11.5);
+              typeSt.rateHz += (instHz - typeSt.rateHz) * 0.52;
+            } else {
+              typeSt.rateHz = 2.6;
+            }
+            typeSt.phaseBoost = gA(0.52, typeSt.phaseBoost + 0.28 * nKeys);
+            typeSt.lastAt = kNow;
+            qq = 0;
+            // Only enter seated wand-play when not actively sprinting, swatting, dragging, or tumbling!
+            if (
+              lA === "idle" &&
+              !I &&
+              !QA &&
+              !R &&
+              !(kA && kA.on) &&
+              !iV(hA.name) &&
+              hA.name !== "roll" &&
+              aV >= zA.until
+            ) {
+              if (hA.name !== "typing") {
+                FA = null;
+                const goalYaw = S();
+                Vq(XA(goalYaw - q)) > 0.2 && (Z = { to: goalYaw, w: 220 / IA });
+                qV("typing", cV(hA.name) ? 0.22 : 0.16, typeSt.lastPhase);
+              }
+            }
+          },
           setLoading(t) {
             ((kq = !!t), t || (tV = 0));
           },
@@ -1706,6 +1989,35 @@
           },
           setReducedMotion(t) {
             mA !== !!t && ((mA = !!t), yV(0.15));
+          },
+          snapTo(worldX, worldY, headingArg) {
+            const wx = pq(worldX),
+              wz = oq(worldY);
+            o.x = wx;
+            o.z = wz;
+            C.x = pq(GA.x);
+            C.z = oq(GA.y);
+            if (headingArg != null && isFinite(headingArg)) {
+              q = XA(headingArg);
+              a = q;
+            }
+            V = 0;
+            I = null;
+            Z = null;
+            QA = null;
+            FA = null;
+            R = null;
+            YA = [];
+            qq = 0;
+            Gq.x = GA.x;
+            Gq.y = GA.y;
+            rV.reset();
+            H = { n: 0, kind: null, hold: !1 };
+            $A = 0;
+            qV("idle", 0.14);
+            lA = "idle";
+            P = 0;
+            for (const kName in Yq) delete Yq[kName];
           },
           refreshAnimal() {
             const nextFacts = aq();

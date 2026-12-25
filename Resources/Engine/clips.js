@@ -1117,6 +1117,125 @@
             frames: 24,
             pose: Y,
           },
+          typing: {
+            label: "Typing wand play",
+            duration: 0.8,
+            loop: !0,
+            frames: 24,
+            pose: function typingPose(q) {
+              const V = NA(Bq),
+                ang = q * $,
+                sw = Math.sin(ang),
+                cw = Math.cos(ang),
+                b2 = 0.5 - 0.5 * Math.cos(2 * ang),
+                sp = n;
+
+              // Asymmetric reaching wave profile for each front arm:
+              // u > 0 during the active reach-and-wave half-cycle, peaking high & way out in front,
+              // with a lively mid-air paw-wave flutter at the apex as it tries to hook the dangling lure!
+              const reachL = Math.max(0, sw),
+                reachR = Math.max(0, -sw),
+                liftL = Math.pow(reachL, 0.62),
+                liftR = Math.pow(reachR, 0.62),
+                // Swipe inward from wide (+x) toward the lure as the arm reaches peak extension
+                swipeL = reachL > 0 ? Math.sin(Math.min(1, q * 2) * Math.PI * 2) : 0,
+                swipeR = reachR > 0 ? Math.sin(Math.min(1, (q - 0.5) * 2) * Math.PI * 2) : 0,
+                // Rapid double-wave bap at the top of the reach
+                flutterL = liftL * Math.sin(ang * 3),
+                flutterR = liftR * Math.sin(ang * 3);
+
+              const maxY =
+                  sp === "dachshund"
+                    ? 34
+                    : sp === "hamster"
+                      ? 35
+                      : sp === "rabbit"
+                        ? 42
+                        : sp === "dog" || sp === "pug"
+                          ? 45
+                          : 48,
+                restY = sp === "hamster" ? 12 : 4,
+                maxZ =
+                  sp === "hamster"
+                    ? 27
+                    : sp === "dachshund"
+                      ? 32
+                      : sp === "rabbit"
+                        ? 33
+                        : 41,
+                restZ = sp === "hamster" ? 13 : 15;
+
+              // Reared-up hunting/play stance: head leans slightly back & tilts UP so BOTH wide-open eyes
+              // stay 100% visible while each front arm stretches WAY FORWARD (+z = 41) into open air!
+              V.root.yaw = -6 * B * sw;
+              V.pelvis.y = 15.5 + 1.0 * b2;
+              V.pelvis.z = -11.5;
+              V.chest.y = 35.0 + 2.4 * b2;
+              V.chest.z = 6.5 + 2.0 * b2;
+              V.chest.x = 1.4 * sw;
+              V.chest.roll = -8 * B * sw;
+
+              // Head tilted UPWARD & tracking the darting lure with WIDE-OPEN focused hunting eyes!
+              V.head.y = 61.5 + 2.0 * b2;
+              V.head.z = 11.0 + 1.2 * b2;
+              V.head.x = 1.0 * sw;
+              V.head.yaw = 0.06 + 11 * B * cw;
+              V.head.roll = -8 * B * cw;
+              V.head.pitch = (-18 - 5 * b2) * B;
+
+              // Left arm: reaches WAY FORWARD (+z = 41) across in front of the chest toward the dangling lure!
+              V.legFL.x =
+                (1 - liftL) * 9.5 +
+                liftL * (2.2 - 3.5 * Math.max(0, -swipeL) + 3.0 * flutterL);
+              V.legFL.y = restY + (maxY - restY) * liftL + 3.6 * flutterL * liftL;
+              V.legFL.z = restZ + (maxZ - restZ) * liftL + 2.2 * Math.max(0, -swipeL);
+              V.legFL.curl = 0.45 - 0.42 * liftL + 0.18 * Math.max(0, -swipeL);
+
+              // Right arm: alternates reaching WAY FORWARD (+z = 41) & high into open air on the opposite beat!
+              V.legFR.x =
+                -((1 - liftR) * 9.5 +
+                  liftR * (5.2 - 3.5 * Math.max(0, -swipeR) - 3.0 * flutterR));
+              V.legFR.y = restY + (maxY + 2.5 - restY) * liftR - 3.6 * flutterR * liftR;
+              V.legFR.z = restZ + (maxZ - restZ) * liftR + 2.2 * Math.max(0, -swipeR);
+              V.legFR.curl = 0.45 - 0.42 * liftR + 0.18 * Math.max(0, -swipeR);
+
+              // WIDE-OPEN, dilated/alert eyes locked UP-FORWARD onto the fluttering lure (zero squint!)
+              V.eyes.open = 1.1;
+              V.eyes.happy = 0;
+              V.eyes.lookX = 0.58 * cw;
+              V.eyes.lookY = -0.68;
+
+              // Alert forward-perked hunting ears
+              V.earL.pitch = (14 + 7 * liftL) * B;
+              V.earR.pitch = (14 + 7 * liftR) * B;
+              V.earL.splay = (5 + 4 * liftR) * B;
+              V.earR.splay = (5 + 4 * liftL) * B;
+
+              // Animated counterbalance tail swish
+              V.tail.lift = (22 + 12 * b2) * B;
+              V.tail.side = -36 * B * sw;
+              V.tail.curlSide = -52 * B * Math.sin(ang - 0.45);
+              V.tail.curlUp = 34 * B;
+
+              if (sp === "dog" || sp === "pug" || sp === "dachshund") {
+                V.tail.lift = (46 + 10 * b2) * B;
+                V.tail.side = 44 * B * z(2 * q);
+                V.tail.curlSide = 54 * B * z(2 * q - 0.12);
+                V.mouth.open = 0.26 + 0.12 * b2;
+              } else if (sp === "hamster") {
+                V.tail.wave = 0.78 + 0.16 * b2;
+                V.tail.phase = 2 * $ * q;
+              } else if (sp === "rabbit") {
+                V.earL.pitch = (20 + 13 * sw) * B;
+                V.earR.pitch = (20 - 13 * sw) * B;
+                V.earL.splay = (-4 + 9 * sw) * B;
+                V.earR.splay = (-4 - 9 * sw) * B;
+                V.tail.wave = 0.35 + 0.25 * b2;
+                V.tail.phase = 2 * $ * q;
+              }
+              return V;
+            },
+          },
         },
         o = {};
       let n = "cat";

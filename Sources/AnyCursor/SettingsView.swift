@@ -82,6 +82,7 @@ struct SettingsView: View {
     @State private var launchAtLoginState: Bool = Preferences.shared.launchAtLogin
 
     private let quickReactions: [(id: String, title: String, icon: String)] = [
+        ("typing", "Typing Wand", "keyboard"),
         ("pawLeft", "Left Swat", "hand.tap"),
         ("pawBoth", "Double Pounce", "hands.clap"),
         ("purr360", "Happy Spin", "sparkles"),
@@ -251,8 +252,14 @@ struct SettingsView: View {
                     // 3. Test Reactions
                     GroupBox {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label("Test Silent Reactions", systemImage: "wand.and.stars")
-                                .font(.system(size: 13, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label("Test Silent Reactions", systemImage: "wand.and.stars")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("Type on keyboard → Wand Play at typing pace • Double-click → Double Pounce • Fast shake → 50/50 Spin or Dizzy • Drag → Stretch • Scroll → Roll")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
                                 ForEach(quickReactions, id: \.id) { item in
@@ -277,7 +284,53 @@ struct SettingsView: View {
                         .padding(6)
                     }
 
-                    // 4. Preferences & Extensibility Plugins
+                    // 4. Away Screen Protection Scene (Giant Pet + Virtual Ball)
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Label("Away Screen Protection Scene", systemImage: "sparkles.tv")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Spacer()
+                                Toggle("Auto-Start When Idle", isOn: $prefs.screenSceneEnabled)
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                            }
+
+                            Text("When away, your sleeping pet wakes up, trots to the center, blooms giant to fill the screen, and plays with a virtual yarn ball — then does a giant happy spin, shrinks, and sprints back to your cursor when you return.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            HStack(spacing: 8) {
+                                Text("Idle Delay:")
+                                    .font(.system(size: 12, weight: .medium))
+                                Picker("", selection: $prefs.screenSceneDelaySeconds) {
+                                    Text("1 minute").tag(60.0)
+                                    Text("2 minutes (Default)").tag(120.0)
+                                    Text("5 minutes").tag(300.0)
+                                    Text("10 minutes").tag(600.0)
+                                }
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .frame(width: 155)
+                                .disabled(!prefs.screenSceneEnabled)
+
+                                Spacer()
+
+                                Button {
+                                    onTriggerClip("screenScene")
+                                } label: {
+                                    Label("Preview Scene Now", systemImage: "play.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(6)
+                    }
+
+                    // 5. Preferences & Extensibility Plugins
                     GroupBox {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
@@ -316,7 +369,7 @@ struct SettingsView: View {
                 .padding(18)
             }
         }
-        .frame(width: 500, height: 560)
+        .frame(width: 500, height: 640)
     }
 
     private func iconForCursorStyle(_ id: String) -> String {

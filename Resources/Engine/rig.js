@@ -926,7 +926,7 @@
             (y = gA(y, lq[i] - g)),
             (K = eA(K, lq[i] + g)));
         }
-        ((Kq = e > 3 ? 0.55 : tq(3.2 / e, 1, 1.25)),
+        ((Kq = tq(3.2 / e, 0.98, 1.25)),
           (kq = Math.floor((r - qq) / Kq) * Kq),
           (tV = Math.floor((y - qq) / Kq) * Kq),
           (KA = Math.ceil((F + qq - kq) / Kq) + 1),
@@ -2376,7 +2376,7 @@
           const E = e.getTransform();
           A *= uA(E.a, E.b) || 1;
         }
-        const i = A > 3,
+        const i = A > 3 && !iq.paint,
           h = i ? 1 : 2,
           g = fA(r);
         return (
