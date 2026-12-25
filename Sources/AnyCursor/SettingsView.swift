@@ -326,6 +326,10 @@ struct SettingsView: View {
                                 .buttonStyle(.borderedProminent)
                                 .controlSize(.small)
                             }
+
+                            Toggle("Stay Quietly Asleep While Video Is Playing", isOn: $prefs.pauseSceneDuringVideo)
+                                .font(.system(size: 11.5))
+                                .disabled(!prefs.screenSceneEnabled)
                         }
                         .padding(6)
                     }
@@ -369,7 +373,7 @@ struct SettingsView: View {
                 .padding(18)
             }
         }
-        .frame(width: 500, height: 640)
+        .frame(width: 500, height: 658)
     }
 
     private func iconForCursorStyle(_ id: String) -> String {

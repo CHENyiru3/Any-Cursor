@@ -35,6 +35,7 @@ final class Preferences: ObservableObject {
         static let reducedMotion = "anycursor.reducedMotion"
         static let screenSceneEnabled = "anycursor.screenSceneEnabled"
         static let screenSceneDelaySeconds = "anycursor.screenSceneDelaySeconds"
+        static let pauseSceneDuringVideo = "anycursor.pauseSceneDuringVideo"
         static let hasLaunchedBefore = "anycursor.hasLaunchedBefore"
     }
 
@@ -113,6 +114,14 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Suppresses the full-screen scene while watching videos so the companion simply sleeps peacefully.
+    @Published var pauseSceneDuringVideo: Bool {
+        didSet {
+            defaults.set(pauseSceneDuringVideo, forKey: Keys.pauseSceneDuringVideo)
+            onChanged?()
+        }
+    }
+
     @Published var availableCoats: [CoatOption] = []
     @Published var availableCursorStyles: [CursorStyleOption] = []
     @Published var availableClips: [ClipOption] = []
@@ -164,5 +173,9 @@ final class Preferences: ObservableObject {
         self.screenSceneEnabled = defaults.bool(forKey: Keys.screenSceneEnabled)
         let savedDelay = defaults.double(forKey: Keys.screenSceneDelaySeconds)
         self.screenSceneDelaySeconds = savedDelay >= 15.0 ? savedDelay : 120.0
+        if defaults.object(forKey: Keys.pauseSceneDuringVideo) == nil {
+            defaults.set(true, forKey: Keys.pauseSceneDuringVideo)
+        }
+        self.pauseSceneDuringVideo = defaults.bool(forKey: Keys.pauseSceneDuringVideo)
     }
 }

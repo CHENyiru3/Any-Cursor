@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.1
 // Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import AppKit
+import CoreAudio
+import IOKit.pwr_mgt
 import QuartzCore
 import SwiftUI
 
@@ -28,11 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastPressureStage: Int = 0
     private var isTickingFrame: Bool = false
 
-    // 2-minute away Screen Protection Scene & privacy-safe keystroke rhythm counter
+    // 2-minute away Screen Protection Scene, video-playback suppression & privacy-safe keystroke rhythm counter
     private var screenSceneArmedForCurrentIdle: Bool = true
     private var isManualScreenScenePreview: Bool = false
     private var manualSceneGraceUntil: CFTimeInterval = 0
     private var manualSceneOrigin: NSPoint = .zero
+    private var lastVideoCheckTime: CFTimeInterval = -100
+    private var cachedVideoPlaying: Bool = false
+    private var lastVideoActiveTime: CFTimeInterval = -1e9
     private var lastKeyDownCounter: UInt32 = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -168,6 +173,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return minIdle == .greatestFiniteMagnitude ? 0 : minIdle
     }
 
+    /// Zero-permission macOS video playback detector:
+    /// 1. Checks IOKit power management assertions (`PreventUserIdleDisplaySleep` / `NoDisplaySleepAssertion`)
+    ///    created by all macOS browsers (Safari, Firefox, Chrome, Arc — even muted!), QuickTime, IINA, VLC, TV, Zoom, FaceTime.
+    /// 2. Fallback: detects active CoreAudio output while a full-screen video/app space covers the active display.
+    private func isVideoPlayingOnSystem(now: CFTimeInterval) -> Bool {
+        if now - lastVideoCheckTime < 1.5 {
+            return cachedVideoPlaying
+        }
+        lastVideoCheckTime = now
+
+        let myPID = Int(ProcessInfo.processInfo.processIdentifier)
+        var detected = false
+
+        var byProc: Unmanaged<CFDictionary>?
+        if IOPMCopyAssertionsByProcess(&byProc) == kIOReturnSuccess,
+           let procDict = byProc?.takeRetainedValue() as? [Int: [[String: Any]]] {
+            outer: for (pid, assertions) in procDict where pid != myPID {
+                for item in assertions {
+                    let type = item[kIOPMAssertionTypeKey as String] as? String ?? ""
+                    if type == (kIOPMAssertionTypePreventUserIdleDisplaySleep as String) ||
+                       type == (kIOPMAssertionTypeNoDisplaySleep as String) ||
+                       type == "PreventUserIdleDisplaySleep" ||
+                       type == "NoDisplaySleepAssertion" {
+                        detected = true
+                        break outer
+                    }
+                }
+            }
+        } else {
+            var statusDict: Unmanaged<CFDictionary>?
+            if IOPMCopyAssertionsStatus(&statusDict) == kIOReturnSuccess,
+               let dict = statusDict?.takeRetainedValue() as? [String: Any],
+               let preventDisplay = dict["PreventUserIdleDisplaySleep"] as? NSNumber,
+               preventDisplay.intValue > 0 {
+                detected = true
+            }
+        }
+
+        if !detected && isActiveScreenInFullScreenApp() && isDefaultAudioOutputRunning() {
+            detected = true
+        }
+
+        cachedVideoPlaying = detected
+        if detected {
+            lastVideoActiveTime = now
+        }
+        return detected
+    }
+
+    private func isDefaultAudioOutputRunning() -> Bool {
+        var devID = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &addr,
+            0,
+            nil,
+            &size,
+            &devID
+        ) == noErr, devID != 0 else {
+            return false
+        }
+        var running: UInt32 = 0
+        var rSize = UInt32(MemoryLayout<UInt32>.size)
+        var rAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectGetPropertyData(devID, &rAddr, 0, nil, &rSize, &running) == noErr else {
+            return false
+        }
+        return running != 0
+    }
+
+    private func isActiveScreenInFullScreenApp() -> Bool {
+        let mouse = NSEvent.mouseLocation
+        guard let active = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else {
+            return false
+        }
+        // In a macOS Full-Screen Space / full-screen video player, the menu bar hides so visibleFrame.height == frame.height
+        let menuBarHidden = abs(active.visibleFrame.height - active.frame.height) < 1.0 &&
+                            abs(active.visibleFrame.width - active.frame.width) < 1.0
+        return menuBarHidden
+    }
+
     private func startManualScreenScenePreview() {
         guard prefs.isEnabled else { return }
         let mouse = NSEvent.mouseLocation
@@ -275,11 +371,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             typedThisTick = false
         }
 
-        // Check system-wide idle timer (mouse + keyboard) for the 2-minute Pet Screen Protection Scene!
+        // Check system-wide idle timer (mouse + keyboard) & active video playback for the 2-minute Screen Protection Scene!
         let sysIdle = systemHumanIdleSeconds()
         if sysIdle < 1.0 || typedThisTick {
             screenSceneArmedForCurrentIdle = true
         }
+        let videoSuppressed = prefs.pauseSceneDuringVideo && isVideoPlayingOnSystem(now: now)
+        let secondsSinceVideoEnded = now - lastVideoActiveTime
+
         if bridge.isScreenSceneActive() {
             if isManualScreenScenePreview {
                 let movedDist = hypot(liveMouse.x - manualSceneOrigin.x, liveMouse.y - manualSceneOrigin.y)
@@ -288,12 +387,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     isManualScreenScenePreview = false
                     bridge.dismissScreenScene()
                 }
-            } else if mouseMoved || typedThisTick || sysIdle < 0.45 {
+            } else if mouseMoved || typedThisTick || sysIdle < 0.45 || videoSuppressed {
                 bridge.dismissScreenScene()
             }
         } else if prefs.screenSceneEnabled &&
                   screenSceneArmedForCurrentIdle &&
-                  sysIdle >= prefs.screenSceneDelaySeconds {
+                  !videoSuppressed &&
+                  sysIdle >= prefs.screenSceneDelaySeconds &&
+                  (!prefs.pauseSceneDuringVideo || secondsSinceVideoEnded >= prefs.screenSceneDelaySeconds) {
             screenSceneArmedForCurrentIdle = false
             isManualScreenScenePreview = false
             updateActiveScreenBounds(for: liveMouse)
@@ -368,8 +469,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else if frame.state == "sleep" && frame.away < 36 {
             idleFramesCount += 1
-            if idleFramesCount > 90 && currentFPS != 20 {
-                applyVisibilityAndFrameRate(targetFPS: 20)
+            let ecoSleepFPS = videoSuppressed ? 12 : 20
+            if idleFramesCount > 90 && currentFPS != ecoSleepFPS {
+                applyVisibilityAndFrameRate(targetFPS: ecoSleepFPS)
             }
         } else {
             idleFramesCount = 0

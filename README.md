@@ -45,8 +45,9 @@ You can also **customize your mouse cursor separately** (`Default Arrow`, `Laser
     - **Dogs (`Brown Dog`, `Pug`, `Dachshund`)** bat a **Squeaky Chew-Bone Tug Wand** with wagging tails.
     - **Golden Hamster** juggles a **Golden Acorn Wand** with puffed chubby cheeks.
     - **Grey Rabbit** bats a **Crunchy Baby Carrot & Leafy Greens Wand** with swaying long ears.
-- **Away Screen Protection Scene (Giant Pet & Virtual Yarn Ball)**:
+- **Away Screen Protection Scene (Giant Pet & Virtual Yarn Ball, Smart Video-Aware)**:
   - When you step away from your Mac (default **2 minutes** of mouse + keyboard inactivity, or previewed anytime with 1 click), your sleeping companion wakes up, trots to the center of the display, **blooms giant to fill the screen**, and bats & chases a bouncing 3D virtual yarn ball — then does an excited full-screen **Happy Spin**, shrinks back to normal size, and sprints right back to your live cursor the moment you return.
+  - **Smart Video Playback Detection**: Automatically detects active video playback across browsers (Safari, Firefox, Chrome, Arc — even muted!), QuickTime, IINA, VLC, TV, and video calls via macOS `IOKit` display assertions & `CoreAudio`, so while you watch a movie or video your companion simply **stays peacefully asleep** without ever taking over the screen.
 - **Zero Cursor or Hover Pop-Out Interference**:
   - Tight cursor-clear window framing keeps `(cursorX, cursorY)` outside overlay window bounds when hovering buttons, and renders below macOS tooltips, popovers, and menus (never occupying `kCGScreenSaverWindowLevel`), so native cursor precision, hover cards, and pop-out windows work 100% identically to stock macOS.
 - **Ultra-Tiny & Low Resource**:
