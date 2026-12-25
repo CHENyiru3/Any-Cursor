@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import Foundation
 import ServiceManagement
 
@@ -25,13 +27,13 @@ final class Preferences: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private enum Keys {
-        static let isEnabled = "catcursor.isEnabled"
-        static let selectedCoat = "catcursor.selectedCoat"
-        static let companionScale = "catcursor.companionScale"
-        static let cursorStyle = "catcursor.cursorStyle"
-        static let cursorScale = "catcursor.cursorScale"
-        static let reducedMotion = "catcursor.reducedMotion"
-        static let hasLaunchedBefore = "catcursor.hasLaunchedBefore"
+        static let isEnabled = "anycursor.isEnabled"
+        static let selectedCoat = "anycursor.selectedCoat"
+        static let companionScale = "anycursor.companionScale"
+        static let cursorStyle = "anycursor.cursorStyle"
+        static let cursorScale = "anycursor.cursorScale"
+        static let reducedMotion = "anycursor.reducedMotion"
+        static let hasLaunchedBefore = "anycursor.hasLaunchedBefore"
     }
 
     @Published var isEnabled: Bool {

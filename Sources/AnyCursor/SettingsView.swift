@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import SwiftUI
 import AppKit
 
@@ -119,7 +121,7 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Cat Cursor")
+                        Text("Any-Cursor")
                             .font(.system(size: 20, weight: .bold))
                         Spacer()
                         Toggle("Active", isOn: $prefs.isEnabled)
@@ -297,7 +299,7 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Extend Animals, Animations & Cursors")
                                         .font(.system(size: 12, weight: .semibold))
-                                    Text("Drop custom .js plugins into Application Support/CatCursor/Plugins")
+                                    Text("Drop custom .js plugins into Application Support/Any-Cursor/Plugins")
                                         .font(.system(size: 11))
                                         .foregroundStyle(.secondary)
                                 }

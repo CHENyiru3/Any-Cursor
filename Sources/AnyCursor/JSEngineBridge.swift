@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import Foundation
 import JavaScriptCore
 
@@ -26,7 +28,7 @@ final class JSEngineBridge {
 
     static var userPluginsDirectory: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return appSupport.appendingPathComponent("CatCursor/Plugins", isDirectory: true)
+        return appSupport.appendingPathComponent("Any-Cursor/Plugins", isDirectory: true)
     }
 
     init() {
@@ -78,7 +80,7 @@ final class JSEngineBridge {
         let ctx = JSContext()!
         ctx.exceptionHandler = { _, exception in
             if let exc = exception {
-                NSLog("[CatCursor JS] %@", exc.toString() ?? "Unknown JS error")
+                NSLog("[Any-Cursor JS] %@", exc.toString() ?? "Unknown JS error")
             }
         }
 
@@ -87,6 +89,7 @@ final class JSEngineBridge {
             "pose.js",
             "rig.js",
             "clips.js",
+            "animals/ragdoll.js",
             "animals/cat.js",
             "animals/dog.js",
             "animals/hamster.js",
@@ -100,7 +103,7 @@ final class JSEngineBridge {
             if let source = try? String(contentsOf: url, encoding: .utf8) {
                 ctx.evaluateScript(source, withSourceURL: url)
             } else {
-                NSLog("[CatCursor] Missing core engine script: %@", url.path)
+                NSLog("[Any-Cursor] Missing core engine script: %@", url.path)
             }
         }
 

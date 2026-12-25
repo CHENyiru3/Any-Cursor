@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 // CursorStyles — Separate mouse cursor customization registry.
 // Renders optional companion toys/effects at the native macOS cursor hotspot
 // while keeping the traditional Mac arrow/system cursor intact and zero-latency.

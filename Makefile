@@ -15,18 +15,18 @@ dmg:
 
 install: app
 	@if [ -w "/Applications" ]; then \
-		rm -rf "/Applications/Cat Cursor.app"; \
-		cp -R "dist/Cat Cursor.app" "/Applications/Cat Cursor.app"; \
-		echo "Installed to /Applications/Cat Cursor.app"; \
+		rm -rf "/Applications/Any-Cursor.app"; \
+		cp -R "dist/Any-Cursor.app" "/Applications/Any-Cursor.app"; \
+		echo "Installed to /Applications/Any-Cursor.app"; \
 	else \
 		mkdir -p "$$HOME/Applications"; \
-		rm -rf "$$HOME/Applications/Cat Cursor.app"; \
-		cp -R "dist/Cat Cursor.app" "$$HOME/Applications/Cat Cursor.app"; \
-		echo "Installed to $$HOME/Applications/Cat Cursor.app"; \
+		rm -rf "$$HOME/Applications/Any-Cursor.app"; \
+		cp -R "dist/Any-Cursor.app" "$$HOME/Applications/Any-Cursor.app"; \
+		echo "Installed to $$HOME/Applications/Any-Cursor.app"; \
 	fi
 
 run: app
-	open "dist/Cat Cursor.app"
+	open "dist/Any-Cursor.app"
 
 clean:
 	swift package clean

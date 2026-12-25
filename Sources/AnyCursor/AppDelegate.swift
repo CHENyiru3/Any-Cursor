@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 import AppKit
 import SwiftUI
 
@@ -329,7 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let button = statusItem.button {
             button.image = makeStatusBarCatIcon()
             button.image?.isTemplate = true
-            button.toolTip = "Cat Cursor"
+            button.toolTip = "Any-Cursor"
         }
         rebuildStatusMenu()
     }
@@ -374,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func rebuildStatusMenu() {
         let menu = NSMenu()
 
-        let toggleTitle = prefs.isEnabled ? "Cat Companion: On" : "Cat Companion: Paused"
+        let toggleTitle = prefs.isEnabled ? "Any-Cursor: On" : "Any-Cursor: Paused"
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleEnabled), keyEquivalent: "e")
         toggleItem.target = self
         toggleItem.state = prefs.isEnabled ? .on : .off
@@ -442,7 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "Customize Cat & Cursor…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: "Customize Any-Cursor…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
@@ -456,7 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit Cat Cursor", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Any-Cursor", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -527,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             let hosting = NSHostingController(rootView: rootView)
             let win = NSWindow(contentViewController: hosting)
-            win.title = "Cat Cursor — Companion & Cursor Settings"
+            win.title = "Any-Cursor — Companion & Cursor Settings"
             win.styleMask = [.titled, .closable, .miniaturizable]
             win.isReleasedWhenClosed = false
             win.center()

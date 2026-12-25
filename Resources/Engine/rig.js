@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 // CatRig — 3D two-bone IK solver, 12-segment ground-aware tail, 22° elevation projection,
 // quadratic ellipsoid envelope silhouette renderer, VFX, and addAnimal() registry.
 "use strict";

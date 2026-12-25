@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 // CatController — Spring-damper cursor follower, world-space foot-planting IK, shake detector,
 // and silent behavioral state machine (walk, run, swat, roll, purr360, spinFall, stretch, sit, sleep).
 "use strict";

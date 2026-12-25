@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
 // Starter template for adding a custom mouse cursor style/toy.
 // Drop any `.js` file following this structure into:
-//   ~/Library/Application Support/CatCursor/Plugins/
-// and click "Reload Plugins" in Cat Cursor's menu bar!
+//   ~/Library/Application Support/Any-Cursor/Plugins/
+// and click "Reload Plugins" in Any-Cursor's menu bar!
 "use strict";
 /*
 (function (root) {

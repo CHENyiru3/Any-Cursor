@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build Cat Cursor.app and DMG
+      - name: Build Any-Cursor.app and Universal DMG
         run: make dmg
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CatCursor-DMG
+          name: Any-Cursor-DMG
           path: dist/*.dmg
 
       - name: Attach DMG to GitHub Release
@@ -30,12 +30,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          DMG_FILE="$(ls dist/*.dmg | head -n 1)"
-          DMG_BASENAME="$(basename "$DMG_FILE")"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$DMG_BASENAME"; then
-              gh release upload "$TAG" "$DMG_FILE"
-            fi
+            for DMG_FILE in dist/*.dmg; do
+              DMG_BASENAME="$(basename "$DMG_FILE")"
+              if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$DMG_BASENAME"; then
+                gh release upload "$TAG" "$DMG_FILE"
+              fi
+            done
           else
-            gh release create "$TAG" "$DMG_FILE" --title "Cat Cursor $TAG" --generate-notes
+            gh release create "$TAG" dist/*.dmg --title "Any-Cursor $TAG" --generate-notes
           fi
