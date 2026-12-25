@@ -12,7 +12,7 @@ Your **native macOS system cursor stays untouched** (zero lag, full native click
 You can also **customize your mouse cursor separately** (`Default Arrow`, `Laser`, `Furball`, `Feather`, or custom plugins) independently of which animal companion you choose.
 
 <p align="center">
-  <img src="docs/showcase.gif" alt="Any-Cursor high-resolution live showcase — Putao & Coco chasing Furball, Laser, Feather, and Default Arrow cursors" width="100%">
+  <img src="docs/any-cursor-showcase.gif" alt="Any-Cursor high-resolution live showcase — Putao & Coco chasing Furball, Laser, Feather, and Default Arrow cursors" width="100%">
 </p>
 
 ---

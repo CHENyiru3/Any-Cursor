@@ -60,47 +60,35 @@
 
     if (!isBicolor) {
       // --- COCO (Colorpoint Ragdoll): Smooth 3D ray-cast Seal Colorpoint SDF ---
-      const legRatioAt = (legIdx, wx, wy, wz) => {
-        const leg = solved[LEGS[legIdx]];
-        const dHip = Math.hypot(wx - leg.hip.x, wy - leg.hip.y, wz - leg.hip.z);
-        const dPaw = Math.min(
-          Math.hypot(wx - leg.paw.x, wy - leg.paw.y, wz - leg.paw.z),
-          Math.hypot(wx - leg.foot.x, wy - leg.foot.y, wz - leg.foot.z)
-        );
-        return dHip / (dHip + dPaw + 1e-4);
-      };
-
-      const pointSDF = (wx, wy, wz, winPart, maskScale, legThreshold) => {
+      const pointSDF = (wx, wy, wz, winPart, segU, maskScale, legThreshold) => {
         // Ears & Tail are 100% rich seal-brown colorpoints
         if (winPart === g.EARL || winPart === g.EARR || winPart === g.TAIL) {
           return -6.0;
         }
-        // Four lower stockings & paws (strictly below knee/thigh so hip & belly stay clean in spinFall!)
+        // Topological bone parameter segU (0 at hip -> 0.5 at knee -> 1.0 at paw/foot)
+        // stays strictly on the lower ankle & paw regardless of leg curling or upside-down spinFall!
         if (winPart >= 1 && winPart <= 4) {
-          const ratio = legRatioAt(winPart - 1, wx, wy, wz);
-          return (legThreshold - ratio) * 24.0;
+          return (legThreshold - segU) * 26.0;
         }
-        // 3D front face mask + seamless ear-root blend on upper temples
+        // 3D front face mask centered over muzzle & sapphire-blue eyes (no bumpy earRoot oval needed!)
         if (winPart === g.SKULL) {
           const h = headLocal(wx, wy, wz);
           const rx = 15.8 * maskScale;
           const ry = 12.2 * maskScale;
           const rz = 11.8 * maskScale;
-          const faceMask = (Math.hypot(h.x / rx, (h.y + 1.8) / ry, (h.z - 19.0) / rz) - 1.0) * 14.0;
-          const earRoot = (Math.hypot((Math.abs(h.x) - 15.2) / 6.2, (h.y - 16.5) / 5.5, (h.z + 2.0) / 7.2) - 1.0) * 12.0;
-          return Math.min(faceMask, earRoot);
+          return (Math.hypot(h.x / rx, (h.y + 1.8) / ry, (h.z - 19.0) / rz) - 1.0) * 14.0;
         }
         return 14.0;
       };
 
-      g.paintFields(ctx, [
+      g.paintFields(ctx, solved, [
         {
           color: coat.pointMid,
-          sdf: (wx, wy, wz, part) => pointSDF(wx, wy, wz, part, 1.16, 0.57),
+          sdf: (wx, wy, wz, part, _k, segU) => pointSDF(wx, wy, wz, part, segU, 1.16, 0.56),
         },
         {
           color: coat.point,
-          sdf: (wx, wy, wz, part) => pointSDF(wx, wy, wz, part, 1.0, 0.67),
+          sdf: (wx, wy, wz, part, _k, segU) => pointSDF(wx, wy, wz, part, segU, 1.0, 0.68),
         },
       ]);
     } else {
@@ -113,22 +101,6 @@
       const sLenSq = Math.max(1, sx * sx + sy * sy + sz * sz);
       const backDir = g.back(solved);
       const chestAt = (solved._ && solved._.chestAt) || 5;
-
-      // Layer 1: Warm cocoa-taupe dorsal saddle blanket (leaves chest ruff, belly & all 4 legs snowy white!)
-      const saddleSDF = (wx, wy, wz, winPart, primIdx) => {
-        if (winPart !== g.BODY || primIdx > chestAt) return 14.0;
-        const dx = wx - pelvis.x;
-        const dy = wy - pelvis.y;
-        const dz = wz - pelvis.z;
-        const u = Math.max(0, Math.min(1, (dx * sx + dy * sy + dz * sz) / sLenSq));
-        const spPt = g.spine(solved, u);
-        const dorsalH =
-          (wx - spPt.x) * backDir.x +
-          (wy - spPt.y) * backDir.y +
-          (wz - spPt.z) * backDir.z;
-        // Saddle ends before chest bib (u < 0.72) and stays on dorsal half (dorsalH > 1.8)
-        return Math.max((u - 0.72) * 26.0, 1.8 - dorsalH);
-      };
 
       // Layer 2: Rich cocoa-seal ears, fluffy plume tail, & symmetrical Inverted-V ("Bicolor") head hood
       const bicolorPointSDF = (wx, wy, wz, winPart) => {
@@ -148,7 +120,24 @@
         return 14.0;
       };
 
-      g.paintFields(ctx, [
+      // Layer 1: Smooth 3D world-space cocoa-taupe dorsal saddle blanket
+      // (evaluates continuously beneath overlapping ears/tail/head so zero white seam or pinhole ever forms!)
+      const saddleSDF = (wx, wy, wz, winPart, primIdx) => {
+        if ((winPart >= 1 && winPart <= 4) || (winPart === g.BODY && primIdx > chestAt)) return 14.0;
+        const dx = wx - pelvis.x;
+        const dy = wy - pelvis.y;
+        const dz = wz - pelvis.z;
+        const u = Math.max(0, Math.min(1, (dx * sx + dy * sy + dz * sz) / sLenSq));
+        const spPt = g.spine(solved, u);
+        const dorsalH =
+          (wx - spPt.x) * backDir.x +
+          (wy - spPt.y) * backDir.y +
+          (wz - spPt.z) * backDir.z;
+        // Saddle ends before chest bib (u < 0.72) and stays on dorsal half (dorsalH > 1.8)
+        return Math.max((u - 0.72) * 26.0, 1.8 - dorsalH);
+      };
+
+      g.paintFields(ctx, solved, [
         { color: coat.saddle, sdf: saddleSDF },
         { color: coat.point, sdf: bicolorPointSDF },
       ]);
@@ -219,7 +208,9 @@
         fur: "#F2E7D5",
         pointMid: "#75523F",
         point: "#382218",
-        rim: "#8B7562",
+        rim: "#BAA996",
+        earRim: "#1D100A",
+        legRim: true,
         eye: "#6EC8FF",
         lid: "#2B1810",
         pupil: "#0B233D",
@@ -236,7 +227,8 @@
         fur: "#FAF8F5",
         saddle: "#8A6A57",
         point: "#664839",
-        rim: "#9A877B",
+        rim: "#C8C1BA",
+        earRim: "#3D291F",
         eye: "#58B8FF",
         lid: "#4B3226",
         pupil: "#0B2442",

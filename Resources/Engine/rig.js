@@ -1252,117 +1252,171 @@
           }
         _q(YA, 1);
       }
+      let darkField = null,
+        hasDarkField = !1;
       function zq(e, r, y) {
         const F = eA(0.85, 1 / r);
-        ((e.fillStyle = jA.rim), e.beginPath());
-        for (const K of QA) {
-          if (!K.rim) continue;
-          const A = K.rim,
-            i = 1 << K.part,
-            h =
-              A === 1 ? i : A === 2 ? i | (1 << _A) | (1 << P) : i | (1 << lA),
-            g = A === 3 ? 5 : A === 2 ? 0.8 : 0.6,
-            E = A === 3 ? 14 : A === 2 ? 5 : 3.6,
-            S = A === 3 ? dq((K.part === _A ? y.earL : y.earR).tip) : null;
-          for (const G of Pq(R[K.part], 0, 3, Lq(K.part))) {
-            const m = G.length / 2;
-            let W = new Float32Array(m),
-              T = new Float32Array(m),
-              MA = new Float32Array(m),
-              X = !1;
-            for (let Q = 0; Q < m; Q++) {
-              const M = (Q - 2 + m) % m,
-                p = (Q + 2) % m,
-                J = G[p * 2] - G[M * 2],
-                u = G[p * 2 + 1] - G[M * 2 + 1],
-                D = uA(J, u) || 1;
-              ((T[Q] = u / D), (MA[Q] = -J / D));
-              const U = G[Q * 2],
-                k = G[Q * 2 + 1];
-              let N = 0,
-                v = 0;
-              for (let tA = K.a; tA <= K.b; tA++) {
-                const qA = U - mA[tA],
-                  AA = k - lq[tA],
-                  sA = rq(qA * qA + AA * AA) - pq[tA];
-                if (sA > 12) continue;
-                const RA = sA > 0 ? Math.exp(-sA / 1.5) : 1;
-                ((N += RA * (xq[tA] + MV[tA] * qA + w[tA] * AA)), (v += RA));
+        const drawRimGroup = (color, filterFn, pointWeightFn) => {
+          if (!color) return;
+          e.fillStyle = color;
+          e.beginPath();
+          for (const K of QA) {
+            if (!K.rim || !filterFn(K)) continue;
+            const A = K.rim,
+              i = 1 << K.part,
+              h =
+                A === 1 ? i : A === 2 ? i | (1 << _A) | (1 << P) : i | (1 << lA),
+              g = A === 3 ? 5 : A === 2 ? 0.8 : 0.6,
+              E = A === 3 ? 14 : A === 2 ? 5 : 3.6,
+              S = A === 3 ? dq((K.part === _A ? y.earL : y.earR).tip) : null;
+            for (const G of Pq(R[K.part], 0, 3, Lq(K.part))) {
+              const m = G.length / 2;
+              let W = new Float32Array(m),
+                T = new Float32Array(m),
+                MA = new Float32Array(m),
+                X = !1;
+              for (let Q = 0; Q < m; Q++) {
+                const M = (Q - 2 + m) % m,
+                  p = (Q + 2) % m,
+                  J = G[p * 2] - G[M * 2],
+                  u = G[p * 2 + 1] - G[M * 2 + 1],
+                  D = uA(J, u) || 1;
+                ((T[Q] = u / D), (MA[Q] = -J / D));
+                const U = G[Q * 2],
+                  k = G[Q * 2 + 1];
+                let N = 0,
+                  v = 0;
+                for (let tA = K.a; tA <= K.b; tA++) {
+                  const qA = U - mA[tA],
+                    AA = k - lq[tA],
+                    sA = rq(qA * qA + AA * AA) - pq[tA];
+                  if (sA > 12) continue;
+                  const RA = sA > 0 ? Math.exp(-sA / 1.5) : 1;
+                  ((N += RA * (xq[tA] + MV[tA] * qA + w[tA] * AA)), (v += RA));
+                }
+                if (v < 1e-9) continue;
+                N /= v;
+                if (A === 2) {
+                  if (hq(U, k, ~((1 << _A) | (1 << P))) > N - 5.2) continue;
+                  let underEar = !1;
+                  for (let tA = 0; tA < Z; tA++) {
+                    if (o[tA] < _A) continue;
+                    const ex = U - mA[tA],
+                      ey = k - lq[tA];
+                    if (
+                      ex * ex + ey * ey < (pq[tA] + 1.6) * (pq[tA] + 1.6) &&
+                      xq[tA] + MV[tA] * ex + w[tA] * ey > N - 6.5
+                    ) {
+                      underEar = !0;
+                      break;
+                    }
+                  }
+                  if (underEar) continue;
+                }
+                const O = hq(U + T[Q] * 0.6, k + MA[Q] * 0.6, h),
+                  oA =
+                    -YA[
+                      tq(Math.round((k - tV) / Kq), 0, hA - 1) * KA +
+                        tq(Math.round((U - kq) / Kq), 0, KA - 1)
+                    ];
+                O > -1e8 &&
+                  O < N + 0.4 &&
+                  ((W[Q] =
+                    DA(N - O, g, E) *
+                    DA(oA, 0.8, 2.6) *
+                    (S ? 1 - DA(uA(U - S.x, k - S.y), 7, 15) : 1)),
+                  W[Q] > 0 && (X = !0));
               }
-              if (v < 1e-9) continue;
-              N /= v;
-              const O = hq(U + T[Q] * 0.6, k + MA[Q] * 0.6, h),
-                oA =
-                  -YA[
-                    tq(Math.round((k - tV) / Kq), 0, hA - 1) * KA +
-                      tq(Math.round((U - kq) / Kq), 0, KA - 1)
-                  ];
-              O > -1e8 &&
-                O < N + 0.4 &&
-                ((W[Q] =
-                  DA(N - O, g, E) *
-                  DA(oA, 0.8, 2.6) *
-                  (S ? 1 - DA(uA(U - S.x, k - S.y), 7, 15) : 1)),
-                W[Q] > 0 && (X = !0));
-            }
-            if (!X) continue;
-            const b = eA(1, Math.round(2.6 / Kq)),
-              _ = (Q) => {
+              if (!X) continue;
+              const b = eA(1, Math.round(2.6 / Kq)),
+                _ = (Q) => {
+                  const M = new Float32Array(m);
+                  for (let p = 0; p < m; p++) {
+                    let J = W[p];
+                    for (let u = -b; u <= b; u++) J = Q(J, W[(p + u + m) % m]);
+                    M[p] = J;
+                  }
+                  W = M;
+                };
+              (_(eA), _(gA), _(gA), _(eA));
+              for (let Q = 0; Q < 2; Q++) {
                 const M = new Float32Array(m);
                 for (let p = 0; p < m; p++) {
-                  let J = W[p];
-                  for (let u = -b; u <= b; u++) J = Q(J, W[(p + u + m) % m]);
-                  M[p] = J;
+                  let J = 0;
+                  for (let u = -b; u <= b; u++) J += W[(p + u + m) % m];
+                  M[p] = J / (2 * b + 1);
                 }
                 W = M;
-              };
-            (_(eA), _(gA), _(gA), _(eA));
-            for (let Q = 0; Q < 2; Q++) {
-              const M = new Float32Array(m);
-              for (let p = 0; p < m; p++) {
-                let J = 0;
-                for (let u = -b; u <= b; u++) J += W[(p + u + m) % m];
-                M[p] = J / (2 * b + 1);
               }
-              W = M;
-            }
-            let t = 0;
-            for (; t < m && W[t] > 0.04;) t++;
-            t === m && (t = 0);
-            for (let Q = 0; Q < m;) {
-              if (W[(t + Q) % m] <= 0.04) {
-                Q++;
-                continue;
-              }
-              let M = Q,
-                p = 0,
-                J = 0;
-              for (; M < m && W[(t + M) % m] > 0.04;) {
-                const u = (t + M) % m,
-                  D = (u + 1) % m;
-                ((p += uA(G[D * 2] - G[u * 2], G[D * 2 + 1] - G[u * 2 + 1])),
-                  (J = eA(J, W[u])),
-                  M++);
-              }
-              if (p > 9 && J > 0.45) {
-                for (let u = Q; u < M; u++) {
-                  const D = (t + u) % m;
-                  u === Q
-                    ? e.moveTo(G[D * 2], G[D * 2 + 1])
-                    : e.lineTo(G[D * 2], G[D * 2 + 1]);
+              if (pointWeightFn) {
+                for (let Q = 0; Q < m; Q++) {
+                  if (W[Q] <= 0.01) continue;
+                  const gIdx =
+                    tq(Math.round((G[Q * 2 + 1] - tV) / Kq), 0, hA - 1) * KA +
+                    tq(Math.round((G[Q * 2] - kq) / Kq), 0, KA - 1);
+                  W[Q] *= pointWeightFn(darkField[gIdx], K);
                 }
-                for (let u = M - 1; u >= Q; u--) {
-                  const D = (t + u) % m,
-                    U = W[D] * F;
-                  e.lineTo(G[D * 2] - T[D] * U, G[D * 2 + 1] - MA[D] * U);
-                }
-                e.closePath();
               }
-              Q = M;
+              const minArc = pointWeightFn ? 4.2 : 9,
+                minPeak = pointWeightFn ? 0.34 : 0.45;
+              let t = 0;
+              for (; t < m && W[t] > 0.04;) t++;
+              t === m && (t = 0);
+              for (let Q = 0; Q < m;) {
+                if (W[(t + Q) % m] <= 0.04) {
+                  Q++;
+                  continue;
+                }
+                let M = Q,
+                  p = 0,
+                  J = 0;
+                for (; M < m && W[(t + M) % m] > 0.04;) {
+                  const u = (t + M) % m,
+                    D = (u + 1) % m;
+                  ((p += uA(G[D * 2] - G[u * 2], G[D * 2 + 1] - G[u * 2 + 1])),
+                    (J = eA(J, W[u])),
+                    M++);
+                }
+                if (p > minArc && J > minPeak) {
+                  for (let u = Q; u < M; u++) {
+                    const D = (t + u) % m;
+                    u === Q
+                      ? e.moveTo(G[D * 2], G[D * 2 + 1])
+                      : e.lineTo(G[D * 2], G[D * 2 + 1]);
+                  }
+                  for (let u = M - 1; u >= Q; u--) {
+                    const D = (t + u) % m,
+                      U = W[D] * F;
+                    e.lineTo(G[D * 2] - T[D] * U, G[D * 2 + 1] - MA[D] * U);
+                  }
+                  e.closePath();
+                }
+                Q = M;
+              }
             }
           }
+          e.fill();
+        };
+
+        if (jA.earRim && hasDarkField && darkField) {
+          drawRimGroup(
+            jA.rim,
+            (K) => K.rim !== 3 && K.part !== Qq,
+            (df) => DA(df, -0.45, 0.45),
+          );
+          drawRimGroup(
+            jA.earRim,
+            () => !0,
+            (df, K) => (K.rim === 3 || K.part === Qq ? 1 : 1 - DA(df, -0.45, 0.45)),
+          );
+        } else if (jA.earRim) {
+          const isDarkRimPart = (K) =>
+            K.rim === 3 || K.part === Qq || (jA.legRim && K.part >= 1 && K.part <= 4);
+          drawRimGroup(jA.rim, (K) => !isDarkRimPart(K), null);
+          drawRimGroup(jA.earRim, isDarkRimPart, null);
+        } else {
+          drawRimGroup(jA.rim, () => !0, null);
         }
-        e.fill();
       }
       function Tq(e, r, y, F, K, A = 1) {
         let i = [],
@@ -2342,6 +2396,7 @@
           (e.fillStyle = jA.fur),
           Xq(e, Pq(YA, 0, 1)),
           e.fill(),
+          (hasDarkField = !1),
           iq.paint &&
             (e.save(),
             e.clip(),
@@ -2435,7 +2490,7 @@
             }
             e.closePath();
           },
-          paintFields: (e, layers) => {
+          paintFields: (e, solved, layers) => {
             if (!layers || !layers.length || !KA || !hA) return;
             const total = KA * hA;
             const fields = layers.map(() => {
@@ -2443,14 +2498,33 @@
               arr.fill(20);
               return arr;
             });
+            const rawCopy = new Float32Array(total);
+            const legRanges = [null, null, null, null, null];
+            const earRanges = {};
+            const capsuleChains = [];
+            for (const q of QA) {
+              if (q.part >= 1 && q.part <= 4) legRanges[q.part] = q;
+              if (q.part >= _A && q.rim === 3) earRanges[q.part] = q;
+              // Swept capsule chains for ears (rim === 3), tail, and legs eliminate inter-sphere gaps near sharp ear tips!
+              if ((q.part >= _A && q.rim === 3) || q.part === Qq || (q.part >= 1 && q.part <= 4)) {
+                capsuleChains.push(q);
+              }
+            }
+            const tipL = solved && solved.earL ? dq(solved.earL.tip) : null;
+            const tipR = solved && solved.earR ? dq(solved.earR.tip) : null;
+
             for (let row = 0, idx = 0; row < hA; row++) {
               const py = tV + row * Kq;
               for (let col = 0; col < KA; col++, idx++) {
                 if (YA[idx] > 2.6) continue;
+                const px = kq + col * Kq;
                 let bestDepth = -1e9;
                 let bestK = -1;
+                let bestPart = -1;
+
+                // 1. Test individual primitives (body, skull, etc.)
                 for (let K = 0; K < Z; K++) {
-                  const dx = kq + col * Kq - mA[K];
+                  const dx = px - mA[K];
                   const dy = py - lq[K];
                   if (dx * dx + dy * dy > vq[K]) continue;
                   const h = 1 - (dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K]);
@@ -2459,18 +2533,114 @@
                   if (d > bestDepth) {
                     bestDepth = d;
                     bestK = K;
+                    bestPart = o[K];
                   }
                 }
-                const px = kq + col * Kq;
+
+                // 2. Test swept capsules along ears, tail, and legs so sharp ear tips never pinch between spheres,
+                // while keeping exact un-padded 3D depth at the ear-skull intersection so ear bases never bulge!
+                for (let cIdx = 0; cIdx < capsuleChains.length; cIdx++) {
+                  const ch = capsuleChains[cIdx];
+                  const span = eA(1, ch.b - ch.a);
+                  for (let J = ch.a; J < ch.b; J++) {
+                    const J1 = J + 1;
+                    const sx = mA[J1] - mA[J];
+                    const sy = lq[J1] - lq[J];
+                    const lenSq = sx * sx + sy * sy;
+                    if (lenSq < 1e-4) continue;
+                    const t = tq(((px - mA[J]) * sx + (py - lq[J]) * sy) / lenSq, 0, 1);
+                    const cx = mA[J] + sx * t;
+                    const cy = lq[J] + sy * t;
+                    const ox = px - cx;
+                    const oy = py - cy;
+                    const maxR2 = Bq(vq[J], vq[J1], t) * 1.65 + 4.0;
+                    if (ox * ox + oy * oy > maxR2) continue;
+                    const aVt = Bq(aV[J], aV[J1], t);
+                    const mVt = Bq(mV[J], mV[J1], t);
+                    const sAt = Bq($A[J], $A[J1], t);
+                    const u2Raw = ox * ox * aVt + 2 * ox * oy * mVt + oy * oy * sAt;
+                    const hRaw = 1 - u2Raw;
+                    const dPlane =
+                      Bq(xq[J], xq[J1], t) +
+                      Bq(MV[J], MV[J1], t) * ox +
+                      Bq(w[J], w[J1], t) * oy;
+                    if (hRaw > 0) {
+                      const d = dPlane + rq(hRaw * Bq(H[J], H[J1], t));
+                      if (d > bestDepth) {
+                        bestDepth = d;
+                        bestK = t < 0.5 ? J : J1;
+                        bestPart = ch.part;
+                      }
+                    } else if (ch.part >= _A && bestPart !== lA && dPlane - 2.5 > bestDepth) {
+                      // Fill the smoothed 2D ear contour margin (including tip cap t=0) when overlapping body/tail/empty background,
+                      // while never encroaching onto the front 3D skull surface (bestPart === lA)!
+                      const uFromTip = (J + t - ch.a) / span;
+                      if (uFromTip < 0.88) {
+                        const pad = Bq(0.52, 0.96, DA(uFromTip, 0.25, 0.88));
+                        if (1 - pad * u2Raw > 0) {
+                          bestDepth = dPlane - 2.5;
+                          bestK = t < 0.5 ? J : J1;
+                          bestPart = ch.part;
+                        }
+                      }
+                    }
+                  }
+                }
+
+                // 2b. Exact 2D ear-SDF alignment outside the 2D skull contour (R[lA] > 0):
+                // Guarantees zero gap between the ear's painted fill and zq's Pq(R[ear], 0, 3) rim when an ear overlaps the body!
+                if (bestPart !== lA && R[lA] && R[lA][idx] > 0.1) {
+                  const rEL = R[_A] ? R[_A][idx] : 30;
+                  const rER = R[P] ? R[P][idx] : 30;
+                  if (rEL < 0.65 || rER < 0.65) {
+                    const ePart = rEL <= rER ? _A : P;
+                    const er = earRanges[ePart];
+                    if (er && bestPart !== ePart) {
+                      let nearK = er.a;
+                      let nearD2 = 1e9;
+                      for (let K = er.a; K <= er.b; K++) {
+                        const dx = px - mA[K];
+                        const dy = py - lq[K];
+                        const d2 = dx * dx + dy * dy;
+                        if (d2 < nearD2) {
+                          nearD2 = d2;
+                          nearK = K;
+                        }
+                      }
+                      const dEar = xq[nearK] + MV[nearK] * (px - mA[nearK]) + w[nearK] * (py - lq[nearK]);
+                      if (dEar - 3.0 > bestDepth) {
+                        bestDepth = dEar - 3.0;
+                        bestK = nearK;
+                        bestPart = ePart;
+                      }
+                    }
+                  }
+                }
+
+                // 3. Fallback for smooth-union fillet pixels near ear/neck/limb creases
                 if (bestK < 0) {
-                  let minU2 = 2.6;
+                  let minU2 = 3.2;
                   for (let K = 0; K < Z; K++) {
                     const dx = px - mA[K];
                     const dy = py - lq[K];
-                    const u2 = dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K];
+                    let primScale = 1.0;
+                    if (o[K] >= _A) {
+                      const er = earRanges[o[K]];
+                      if (er && K >= er.a && K <= er.b) {
+                        const uTip = (K - er.a) / eA(1, er.b - er.a);
+                        primScale = Bq(0.78, 1.0, DA(uTip, 0.25, 0.65));
+                      }
+                    } else if (o[K] >= 1 && o[K] <= 4) {
+                      const lr = legRanges[o[K]];
+                      if (lr && K >= lr.b - 1) {
+                        primScale = 1.38;
+                      }
+                    }
+                    const u2 = (dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K]) * primScale;
                     if (u2 < minU2) {
                       minU2 = u2;
                       bestK = K;
+                      bestPart = o[K];
                       bestDepth = xq[K] + MV[K] * dx + w[K] * dy;
                     }
                   }
@@ -2479,19 +2649,68 @@
                 const wx = px;
                 const wz = py * B + bestDepth * $;
                 const wy = bestDepth * B - py * $;
-                const winPart = o[bestK];
+                const winPart = bestPart;
+                let segU = 0;
+                if (winPart >= 1 && winPart <= 4 && legRanges[winPart]) {
+                  const lr = legRanges[winPart];
+                  const span = Math.max(1, lr.b - 1 - lr.a);
+                  let wSum = 0;
+                  let uSum = 0;
+                  for (let K = lr.a; K <= lr.b; K++) {
+                    const dx = px - mA[K];
+                    const dy = py - lq[K];
+                    const u2 = dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K];
+                    if (u2 < 1.8) {
+                      const uVal = K >= lr.b ? 1.0 : (K - lr.a) / span;
+                      const wt = Math.exp(-u2 * 2.2);
+                      uSum += uVal * wt;
+                      wSum += wt;
+                    }
+                  }
+                  segU = wSum > 1e-5 ? uSum / wSum : (bestK >= lr.b ? 1.0 : (bestK - lr.a) / span);
+                }
                 for (let L = 0; L < layers.length; L++) {
-                  fields[L][idx] = layers[L].sdf(wx, wy, wz, winPart, bestK);
+                  fields[L][idx] = layers[L].sdf(wx, wy, wz, winPart, bestK, segU);
                 }
               }
             }
             for (let L = 0; L < layers.length; L++) {
-              _q(fields[L], 1);
-              const contours = Pq(fields[L], 0, 2);
+              const f = fields[L];
+              rawCopy.set(f);
+              _q(f, 1);
+              // Preserve razor-sharp un-rounded SDF near both ear tips (matching rig.js line 1250!)
+              if (tipL && tipR) {
+                for (let row = 0, idx = 0; row < hA; row++) {
+                  const py = tV + row * Kq;
+                  for (let col = 0; col < KA; col++, idx++) {
+                    const px = kq + col * Kq;
+                    const dL = (px - tipL.x) * (px - tipL.x) + (py - tipL.y) * (py - tipL.y);
+                    const dR = (px - tipR.x) * (px - tipR.x) + (py - tipR.y) * (py - tipR.y);
+                    const dMin = dL < dR ? dL : dR;
+                    if (dMin < 196) {
+                      f[idx] = Bq(rawCopy[idx], f[idx], DA(rq(dMin), 6, 14));
+                    }
+                  }
+                }
+              }
+              const contours = Pq(f, 0, 2);
               if (contours.length) {
                 e.fillStyle = layers[L].color;
                 Xq(e, contours);
                 e.fill();
+              }
+              if (layers[L].darkRim !== !1) {
+                if (!darkField || darkField.length < total) {
+                  darkField = new Float32Array(total);
+                }
+                if (!hasDarkField) {
+                  darkField.set(f.subarray(0, total));
+                  hasDarkField = !0;
+                } else {
+                  for (let i = 0; i < total; i++) {
+                    if (f[i] < darkField[i]) darkField[i] = f[i];
+                  }
+                }
               }
             }
           },
