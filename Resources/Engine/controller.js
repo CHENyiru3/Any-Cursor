@@ -390,8 +390,8 @@
             ZA,
           ),
           CA = aq(),
-          LA = CA.C,
-          IA = CA.reach;
+          LA = CA.C;
+        let IA = CA.reach;
         let UA = eq.scale,
           mA = !!eq.reducedMotion,
           minX = -1 / 0,
@@ -1706,6 +1706,12 @@
           },
           setReducedMotion(t) {
             mA !== !!t && ((mA = !!t), yV(0.15));
+          },
+          refreshAnimal() {
+            const nextFacts = aq();
+            Object.assign(CA, nextFacts);
+            IA = CA.reach;
+            yV(0.14);
           },
           on(t, Q) {
             return Mq[t] ? (Mq[t].add(Q), () => Mq[t].delete(Q)) : () => {};

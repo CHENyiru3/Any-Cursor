@@ -189,10 +189,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let refMaxY = primaryScreenMaxY
 
-        // 1. Update Companion Window
+        // 1. Update Companion Window (sub-pixel offset is already baked into the command buffer)
         companionWindow.placeInWorld(
-            left: frame.catX - frame.anchorX,
-            top: frame.catY - frame.anchorY,
+            left: frame.winLeft,
+            top: frame.winTop,
             width: frame.winWidth,
             height: frame.winHeight,
             referenceMaxY: refMaxY
@@ -207,10 +207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 2. Update Separate Mouse Cursor Toy Window (0 VRAM when Default Arrow is selected!)
         if frame.cursorNeedsOverlay && frame.cursorCmdLen > 0 {
-            let half = frame.cursorWinSize * 0.5
             cursorWindow.placeInWorld(
-                left: frame.cursorX - half,
-                top: frame.cursorY - half,
+                left: frame.cursorWinLeft,
+                top: frame.cursorWinTop,
                 width: frame.cursorWinSize,
                 height: frame.cursorWinSize,
                 referenceMaxY: refMaxY
@@ -231,12 +230,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prefs.currentStateLabel = frame.state
         }
 
-        // 3. Adaptive Eco Throttling: drop to 12 FPS when sleeping, lying down, or peacefully sitting still
-        let isRestingState = (frame.state == "sleep" || frame.state == "lieDown" || frame.state == "sit" || frame.state == "idle")
-        if !mouseMoved && isRestingState && frame.away < 36 {
+        // 3. Adaptive Eco Throttling: stay at full 60 FPS during sit/lieDown transitions,
+        //    and throttle gently to 20 FPS only after peacefully settled in sleep.
+        if !mouseMoved && frame.state == "sleep" && frame.away < 36 {
             idleFramesCount += 1
-            if idleFramesCount > 60 && currentFPS != 12 {
-                applyVisibilityAndFrameRate(targetFPS: 12)
+            if idleFramesCount > 90 && currentFPS != 20 {
+                applyVisibilityAndFrameRate(targetFPS: 20)
             }
         } else {
             idleFramesCount = 0

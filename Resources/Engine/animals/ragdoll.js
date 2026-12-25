@@ -1,78 +1,158 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.1
 // Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
-// Ragdoll cat pack — Adds two signature Ragdoll companions:
-//   1. Coco (重点色布偶) — Seal Colorpoint Ragdoll with warm cream body, deep seal face mask,
-//      ears, plume tail & stockings, and luminous sapphire-blue eyes.
-//   2. Putao (纯血布偶) — Purebred Seal Bicolor Ragdoll with snowy white chest ruff, tummy & four
-//      white mittens, warm cocoa dorsal saddle, iconic symmetrical inverted-V ("八字开脸") mask,
+// Ragdoll cat pack — Adds two signature Ragdoll companions using exact 3D ray-cast SDF markings:
+//   1. Coco (Colorpoint Ragdoll) — Seal Colorpoint Ragdoll with warm cream body, deep seal face mask,
+//      ears, fluffy plume tail & stockings, and luminous sapphire-blue eyes.
+//   2. Putao (Bicolor Ragdoll) — Purebred Seal Bicolor Ragdoll with snowy white chest ruff, tummy &
+//      four white mittens, warm cocoa dorsal saddle, symmetrical inverted-V bicolor mask,
 //      rosy baby-pink nose, and vivid sapphire-blue eyes.
 "use strict";
 (function (root) {
   const CatRig = root.CatRig;
   if (!CatRig || typeof CatRig.addAnimal !== "function") return;
 
-  const TAU = Math.PI * 2;
   const LEGS = ["legFL", "legFR", "legBL", "legBR"];
 
-  // Replicates CatRig's ear cross-section kinematics (LA in rig.js) so ear color caps fit 1:1
-  function earWidthCurve(e, scale, power) {
-    return scale * Math.pow(1 - Math.pow(1 - Math.min(e / 34, 1), power), 0.86);
-  }
+  // Inverts the 3x3 head basis [ax, ay, az] so (hx, hy, hz) stays invariant under squash, roll, pitch, and yaw.
+  function invertAxes3x3(axes) {
+    const x = axes.x, y = axes.y, z = axes.z;
+    const c00 = y.y * z.z - y.z * z.y;
+    const c01 = y.z * z.x - y.x * z.z;
+    const c02 = y.x * z.y - y.y * z.x;
 
-  function solveCatEarSection(side, earPose, distFromTip, g) {
-    const o = 1 + earWidthCurve(distFromTip, 10.4, 1.9);
-    const inn = 1 + earWidthCurve(distFromTip, 12.5, 1.6);
-    const th = 1 + earWidthCurve(distFromTip, 9.5, 1.5);
-    const bend = g.smooth(-distFromTip, -34, -10);
+    const c10 = z.y * x.z - z.z * x.y;
+    const c11 = z.z * x.x - z.x * x.z;
+    const c12 = z.x * x.y - z.y * x.x;
 
-    const ax = 15.5 + (o - inn) * 0.5;
-    const ay = 41 - distFromTip;
-    const az = -2.5 + 0.06 * distFromTip;
+    const c20 = x.y * y.z - x.z * y.y;
+    const c21 = x.z * y.x - x.x * y.z;
+    const c22 = x.x * y.y - x.y * y.x;
 
-    const px = 15, py = 13, pz = -2;
-    const pitch = -(earPose.pitch || 0) * bend;
-    const splay = -(earPose.splay || 0) * bend;
-
-    let wx = ax - px;
-    let wy = ay - py;
-    let wz = az - pz;
-
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    let tmp = wy * cp - wz * sp;
-    wz = wy * sp + wz * cp;
-    wy = tmp;
-
-    const cs = Math.cos(splay), ss = Math.sin(splay);
-    tmp = wx * cs - wy * ss;
-    wy = wx * ss + wy * cs;
-    wx = tmp;
-
-    return {
-      x: side * (px + wx),
-      y: py + wy,
-      z: pz + wz,
-      r: (o + inn) * 0.26 + th * 0.24,
-    };
-  }
-
-  function fillCapsule2D(ctx, p0, r0, p1, r1, color) {
-    const dx = p1.x - p0.x;
-    const dy = p1.y - p0.y;
-    const d = Math.hypot(dx, dy);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    if (d < 1e-3) {
-      ctx.arc(p0.x, p0.y, Math.max(r0, r1), 0, TAU);
-      ctx.fill();
-      return;
+    const det = x.x * c00 + x.y * c01 + x.z * c02;
+    if (Math.abs(det) < 1e-8) {
+      return [1, 0, 0, 0, 1, 0, 0, 0, 1];
     }
-    const cos = Math.max(-0.999, Math.min(0.999, (r0 - r1) / d));
-    const base = Math.atan2(dy, dx);
-    const a = Math.acos(cos);
-    ctx.arc(p0.x, p0.y, r0, base + a, base - a + TAU, false);
-    ctx.arc(p1.x, p1.y, r1, base - a, base + a, false);
-    ctx.closePath();
-    ctx.fill();
+    const inv = 1 / det;
+    return [
+      c00 * inv, c01 * inv, c02 * inv,
+      c10 * inv, c11 * inv, c12 * inv,
+      c20 * inv, c21 * inv, c22 * inv,
+    ];
+  }
+
+  function paintRagdoll(ctx, solved, _pose, g, { coat }) {
+    if (typeof g.paintFields !== "function") return;
+
+    const isBicolor = coat.pattern === "bicolor";
+    const headOrigin = solved.head;
+    const invH = invertAxes3x3(solved.headAxes);
+
+    const headLocal = (wx, wy, wz) => {
+      const dx = wx - headOrigin.x;
+      const dy = wy - headOrigin.y;
+      const dz = wz - headOrigin.z;
+      return {
+        x: invH[0] * dx + invH[1] * dy + invH[2] * dz,
+        y: invH[3] * dx + invH[4] * dy + invH[5] * dz,
+        z: invH[6] * dx + invH[7] * dy + invH[8] * dz,
+      };
+    };
+
+    if (!isBicolor) {
+      // --- COCO (Colorpoint Ragdoll): Smooth 3D ray-cast Seal Colorpoint SDF ---
+      const legRatioAt = (legIdx, wx, wy, wz) => {
+        const leg = solved[LEGS[legIdx]];
+        const dHip = Math.hypot(wx - leg.hip.x, wy - leg.hip.y, wz - leg.hip.z);
+        const dPaw = Math.min(
+          Math.hypot(wx - leg.paw.x, wy - leg.paw.y, wz - leg.paw.z),
+          Math.hypot(wx - leg.foot.x, wy - leg.foot.y, wz - leg.foot.z)
+        );
+        return dHip / (dHip + dPaw + 1e-4);
+      };
+
+      const pointSDF = (wx, wy, wz, winPart, maskScale, legThreshold) => {
+        // Ears & Tail are 100% rich seal-brown colorpoints
+        if (winPart === g.EARL || winPart === g.EARR || winPart === g.TAIL) {
+          return -6.0;
+        }
+        // Four lower stockings & paws (strictly below knee/thigh so hip & belly stay clean in spinFall!)
+        if (winPart >= 1 && winPart <= 4) {
+          const ratio = legRatioAt(winPart - 1, wx, wy, wz);
+          return (legThreshold - ratio) * 24.0;
+        }
+        // 3D front face mask + seamless ear-root blend on upper temples
+        if (winPart === g.SKULL) {
+          const h = headLocal(wx, wy, wz);
+          const rx = 15.8 * maskScale;
+          const ry = 12.2 * maskScale;
+          const rz = 11.8 * maskScale;
+          const faceMask = (Math.hypot(h.x / rx, (h.y + 1.8) / ry, (h.z - 19.0) / rz) - 1.0) * 14.0;
+          const earRoot = (Math.hypot((Math.abs(h.x) - 15.2) / 6.2, (h.y - 16.5) / 5.5, (h.z + 2.0) / 7.2) - 1.0) * 12.0;
+          return Math.min(faceMask, earRoot);
+        }
+        return 14.0;
+      };
+
+      g.paintFields(ctx, [
+        {
+          color: coat.pointMid,
+          sdf: (wx, wy, wz, part) => pointSDF(wx, wy, wz, part, 1.16, 0.57),
+        },
+        {
+          color: coat.point,
+          sdf: (wx, wy, wz, part) => pointSDF(wx, wy, wz, part, 1.0, 0.67),
+        },
+      ]);
+    } else {
+      // --- PUTAO (Bicolor Ragdoll): Smooth 3D ray-cast Inverted-V Bicolor SDF ---
+      const pelvis = solved.pelvis;
+      const chest = solved.chest;
+      const sx = chest.x - pelvis.x;
+      const sy = chest.y - pelvis.y;
+      const sz = chest.z - pelvis.z;
+      const sLenSq = Math.max(1, sx * sx + sy * sy + sz * sz);
+      const backDir = g.back(solved);
+      const chestAt = (solved._ && solved._.chestAt) || 5;
+
+      // Layer 1: Warm cocoa-taupe dorsal saddle blanket (leaves chest ruff, belly & all 4 legs snowy white!)
+      const saddleSDF = (wx, wy, wz, winPart, primIdx) => {
+        if (winPart !== g.BODY || primIdx > chestAt) return 14.0;
+        const dx = wx - pelvis.x;
+        const dy = wy - pelvis.y;
+        const dz = wz - pelvis.z;
+        const u = Math.max(0, Math.min(1, (dx * sx + dy * sy + dz * sz) / sLenSq));
+        const spPt = g.spine(solved, u);
+        const dorsalH =
+          (wx - spPt.x) * backDir.x +
+          (wy - spPt.y) * backDir.y +
+          (wz - spPt.z) * backDir.z;
+        // Saddle ends before chest bib (u < 0.72) and stays on dorsal half (dorsalH > 1.8)
+        return Math.max((u - 0.72) * 26.0, 1.8 - dorsalH);
+      };
+
+      // Layer 2: Rich cocoa-seal ears, fluffy plume tail, & symmetrical Inverted-V ("Bicolor") head hood
+      const bicolorPointSDF = (wx, wy, wz, winPart) => {
+        if (winPart === g.TAIL || winPart === g.EARL || winPart === g.EARR) {
+          return -6.0;
+        }
+        if (winPart === g.SKULL) {
+          const h = headLocal(wx, wy, wz);
+          // Upper/back skull cap & cheek hood
+          const hood = (-4.2 - 0.08 * h.z) - h.y;
+          // Symmetrical white Inverted-V blaze on the front face (h.z > 5.0):
+          // Apex at forehead (hx=0, hy=12.6), passing cleanly along the inner eyes down across both whisker pads & chin
+          const blazeEdgeY = 12.6 - 1.12 * Math.abs(h.x);
+          const inWhiteBlaze = Math.max(h.y - blazeEdgeY, 5.0 - h.z);
+          return Math.max(hood, -inWhiteBlaze);
+        }
+        return 14.0;
+      };
+
+      g.paintFields(ctx, [
+        { color: coat.saddle, sdf: saddleSDF },
+        { color: coat.point, sdf: bicolorPointSDF },
+      ]);
+    }
   }
 
   function fillSmoothDecalPolygon(ctx, pts, color) {
@@ -80,9 +160,7 @@
     ctx.fillStyle = color;
     ctx.beginPath();
     const n = pts.length;
-    const mid0x = (pts[n - 1].u + pts[0].u) * 0.5;
-    const mid0y = (pts[n - 1].v + pts[0].v) * 0.5;
-    ctx.moveTo(mid0x, mid0y);
+    ctx.moveTo((pts[n - 1].u + pts[0].u) * 0.5, (pts[n - 1].v + pts[0].v) * 0.5);
     for (let i = 0; i < n; i++) {
       const curr = pts[i];
       const next = pts[(i + 1) % n];
@@ -92,281 +170,6 @@
     ctx.fill();
   }
 
-  function sampleSkullCurve(solved, g, polarPts) {
-    const out = [];
-    for (let i = 0; i < polarPts.length; i++) {
-      const [az, el] = polarPts[i];
-      const d = g.decal(solved, az, el, 1.8);
-      const p = d(0, 0);
-      // Project even near-horizon skull points smoothly so masks wrap cleanly around the cheek contour
-      out.push(p);
-    }
-    return out;
-  }
-
-  function paintRagdoll(ctx, solved, pose, g, { coat }) {
-    const isBicolor = coat.pattern === "bicolor";
-    const up = g.up(solved);
-    const bodySpec = CatRig.ANIMALS.ragdoll.body;
-    const sk = g.DIM.skull;
-    const items = [];
-
-    // 1. Spine / Torso spheres (with fluffy ruff & saddle shading)
-    const spineSteps = 8;
-    const pelvisR = g.mix(bodySpec.pelvis[0], bodySpec.pelvis[1], up);
-    const midR = g.mix(bodySpec.mid[0], bodySpec.mid[1], up);
-    const chestR = g.mix(bodySpec.chest[0], bodySpec.chest[1], up);
-    const neckR = g.mix(bodySpec.neck[0], bodySpec.neck[1], up);
-    const backDir = g.back(solved);
-
-    for (let i = 0; i <= spineSteps; i++) {
-      const t = i / spineSteps;
-      const pt = g.spine(solved, t);
-      const rad = (1 - t) * (1 - t) * pelvisR + 2 * t * (1 - t) * midR + t * t * chestR;
-      const proj = g.project(pt);
-      items.push({
-        depth: proj.depth,
-        draw() {
-          ctx.fillStyle = coat.fur;
-          ctx.beginPath();
-          ctx.arc(proj.x, proj.y, rad * 1.04, 0, TAU);
-          ctx.fill();
-
-          // Dorsal saddle patch (offset toward back normal so belly & chest ruff stay light/white!)
-          if (coat.saddle && t <= (isBicolor ? 0.72 : 0.82)) {
-            const dorsalFacing = backDir.y * g.SE + backDir.z * g.CE;
-            if (dorsalFacing > -0.22) {
-              const alpha = g.smooth(dorsalFacing, -0.22, 0.35) * (isBicolor ? (1 - g.smooth(t, 0.52, 0.74)) : 0.55);
-              if (alpha > 0.02) {
-                const sPt = g.project(g.add(pt, backDir, rad * (isBicolor ? 0.34 : 0.25)));
-                ctx.save();
-                ctx.globalAlpha *= alpha;
-                ctx.fillStyle = coat.saddle;
-                ctx.beginPath();
-                ctx.arc(sPt.x, sPt.y, rad * (isBicolor ? 0.84 : 0.9), 0, TAU);
-                ctx.fill();
-                ctx.restore();
-              }
-            }
-          }
-        },
-      });
-    }
-
-    // Fluffy chest ruff / neck bib spheres (always bright snowy white on Putao, soft ivory on Coco)
-    for (const t of [0.32, 0.65]) {
-      const pt = g.bez(solved.chest, solved._.neckCtl, solved.head, t);
-      const rad = g.mix(chestR, neckR, Math.sqrt(t));
-      const proj = g.project(pt);
-      items.push({
-        depth: proj.depth + 0.4,
-        draw() {
-          ctx.fillStyle = coat.ruff || coat.fur;
-          ctx.beginPath();
-          ctx.arc(proj.x, proj.y, rad * 1.03, 0, TAU);
-          ctx.fill();
-        },
-      });
-    }
-
-    // 2. Fluffy Ragdoll Plume Tail segments
-    const tailN = g.DIM.tailN;
-    for (let i = 0; i < tailN; i++) {
-      const a3 = solved.tail[i];
-      const b3 = solved.tail[i + 1];
-      const pa = g.project(a3);
-      const pb = g.project(b3);
-      const ra = solved._.tr(i) + 0.8;
-      const rb = solved._.tr(i + 1) + 0.8;
-      const segColor = i === 0 && isBicolor ? coat.saddle : coat.point;
-      items.push({
-        depth: (pa.depth + pb.depth) * 0.5,
-        draw() {
-          fillCapsule2D(ctx, pa, ra, pb, rb, segColor);
-        },
-      });
-    }
-
-    // 3. Four Legs (Coco: dark seal stockings & paws; Putao: snowy white mittens & boots!)
-    for (const legName of LEGS) {
-      const leg = solved[legName];
-      const hip = g.lerpV(leg.hip, leg._front ? solved.chest : solved.pelvis, 0.22);
-      const kneeCtl = g.V(
-        leg.knee.x * 1.7 - (leg.hip.x + leg.paw.x) * 0.35,
-        leg.knee.y * 1.7 - (leg.hip.y + leg.paw.y) * 0.35,
-        leg.knee.z * 1.7 - (leg.hip.z + leg.paw.z) * 0.35
-      );
-      const rTop = leg._front ? bodySpec.front[0] : g.mix(bodySpec.back[0][0], bodySpec.back[0][1], up);
-      const rMid = leg._front ? bodySpec.front[1] : g.mix(bodySpec.back[1][0], bodySpec.back[1][1], up);
-      const rPaw = bodySpec.paw;
-
-      const samples = [0, 0.28, 0.54, 0.78, 1.0].map((u) => ({
-        u,
-        p: g.project(g.bez(hip, kneeCtl, leg.paw, u)),
-        r: ((1 - u) * (1 - u) * rTop + 2 * u * (1 - u) * rMid + u * u * rPaw) * 1.03,
-      }));
-
-      for (let s = 0; s < samples.length - 1; s++) {
-        const s0 = samples[s];
-        const s1 = samples[s + 1];
-        const col = isBicolor
-          ? coat.mitten
-          : s1.u <= 0.48
-            ? coat.fur
-            : s1.u <= 0.72
-              ? coat.pointMid
-              : coat.point;
-        items.push({
-          depth: (s0.p.depth + s1.p.depth) * 0.5,
-          draw() {
-            fillCapsule2D(ctx, s0.p, s0.r, s1.p, s1.r, col);
-          },
-        });
-      }
-
-      const pPaw = g.project(leg.paw);
-      const pFoot = g.project(leg.foot);
-      const pawColor = isBicolor ? coat.mitten : coat.point;
-      items.push({
-        depth: Math.max(pPaw.depth, pFoot.depth) + 0.3,
-        draw() {
-          fillCapsule2D(ctx, pPaw, rPaw * 1.02, pFoot, bodySpec.foot[1] * 0.88, pawColor);
-        },
-      });
-    }
-
-    // 4. Head / Skull + Authentic Ragdoll Face Markings
-    const headProj = g.project(solved.head);
-    const faceForward =
-      (solved.headAxes.z.y * g.SE + solved.headAxes.z.z * g.CE) /
-      (CatRig.ANIMALS.ragdoll.head || 0.8);
-
-    items.push({
-      depth: headProj.depth,
-      draw() {
-        ctx.save();
-        ctx.beginPath();
-        g.lump(ctx, solved, 0, 0, 0, sk[0] * 1.05, sk[1] * 1.05, sk[2] * 1.05);
-        ctx.fillStyle = coat.headBase || coat.fur;
-        ctx.fill();
-        ctx.clip();
-
-        if (!isBicolor) {
-          // --- COCO (重点色布偶): Full Seal Colorpoint Face Mask ---
-          // Soft outer toasted-cocoa halo blending cream cheeks into deep seal mask
-          if (faceForward > -0.35) {
-            const outerMask = [];
-            const innerMask = [];
-            const N = 24;
-            for (let i = 0; i < N; i++) {
-              const ang = (i / N) * TAU;
-              const ca = Math.cos(ang);
-              const sa = Math.sin(ang);
-              outerMask.push([ca * 0.92, -0.08 + sa * 0.64]);
-              innerMask.push([ca * 0.72, -0.10 + sa * 0.50]);
-            }
-            fillSmoothDecalPolygon(ctx, sampleSkullCurve(solved, g, outerMask), coat.pointMid);
-            fillSmoothDecalPolygon(ctx, sampleSkullCurve(solved, g, innerMask), coat.point);
-          }
-        } else {
-          // --- PUTAO (纯血布偶): Show-Standard Bicolor Inverted-V ("八字开脸") Mask ---
-          // Step A: Paint rich cocoa-seal crown, temples & upper outer cheek hood on the skull.
-          // First fill back/top of skull cap so from behind/side Putao's crown & upper cheeks are cocoa-seal:
-          ctx.beginPath();
-          g.lump(ctx, solved, 0, 5.2, -2.5, sk[0] * 1.04, sk[1] * 0.92, sk[2] * 1.02);
-          ctx.fillStyle = coat.point;
-          ctx.fill();
-
-          // Left & Right symmetric cocoa-seal cheek/eye-hood patches
-          for (const side of [1, -1]) {
-            const patch = [
-              [side * 0.02, 0.95],
-              [side * 0.55, 0.92],
-              [side * 1.18, 0.62],
-              [side * 1.32, 0.12],
-              [side * 1.12, -0.22],
-              [side * 0.74, -0.26],
-              [side * 0.44, -0.02],
-              [side * 0.14, 0.36],
-              [side * 0.02, 0.58],
-            ];
-            fillSmoothDecalPolygon(ctx, sampleSkullCurve(solved, g, patch), coat.point);
-          }
-
-          // Step B: Carve the crisp snowy-white symmetrical Inverted-V ("八字开脸") blaze
-          // from upper forehead point down across inner eyes, whisker pads, muzzle & chin!
-          if (faceForward > -0.25) {
-            const whiteBlaze = [
-              [0.0, 0.62],       // Crisp apex of the inverted "V" on the forehead
-              [0.13, 0.34],
-              [0.34, 0.02],
-              [0.64, -0.28],     // Flares past outer whisker pad
-              [0.82, -0.58],
-              [0.45, -0.88],
-              [0.0, -0.95],      // Snowy white chin
-              [-0.45, -0.88],
-              [-0.82, -0.58],
-              [-0.64, -0.28],
-              [-0.34, 0.02],
-              [-0.13, 0.34],
-            ];
-            fillSmoothDecalPolygon(ctx, sampleSkullCurve(solved, g, whiteBlaze), coat.mitten);
-          }
-        }
-
-        ctx.restore();
-      },
-    });
-
-    // 5. Left & Right Dark Seal/Cocoa Ears (sorted accurately in 3D against skull & body!)
-    for (const side of [1, -1]) {
-      const earPose = side > 0 ? pose.earL : pose.earR;
-      const secs = [0, 5, 11, 17, 23].map((d) => {
-        const loc = solveCatEarSection(side, earPose, d, g);
-        const wPt = g.hp(solved, loc.x, loc.y, loc.z);
-        return { p: g.project(wPt), r: loc.r };
-      });
-      const avgDepth =
-        secs.reduce((acc, s) => acc + s.p.depth, 0) / secs.length;
-
-      items.push({
-        depth: avgDepth,
-        draw() {
-          for (let i = 0; i < secs.length - 1; i++) {
-            fillCapsule2D(
-              ctx,
-              secs[i].p,
-              secs[i].r * 0.92,
-              secs[i + 1].p,
-              secs[i + 1].r * 0.95,
-              coat.ear
-            );
-          }
-          // Subtle inner-ear fluff highlight when facing forward
-          if (faceForward > 0.18 && coat.innerEar) {
-            ctx.save();
-            ctx.globalAlpha *= g.smooth(faceForward, 0.18, 0.65) * 0.55;
-            fillCapsule2D(
-              ctx,
-              secs[1].p,
-              secs[1].r * 0.42,
-              secs[3].p,
-              secs[3].r * 0.52,
-              coat.innerEar
-            );
-            ctx.restore();
-          }
-        },
-      });
-    }
-
-    items.sort((a, b) => a.depth - b.depth);
-    for (let i = 0; i < items.length; i++) {
-      items[i].draw();
-    }
-  }
-
-  // Cute tiny feline triangle nose rendered on top of the muzzle!
   function paintRagdollNose(ctx, solved, _pose, g, { coat }) {
     if (!coat.nose) return;
     const d = g.decal(solved, 0, -0.17, 0.45);
@@ -391,7 +194,6 @@
     }
   }
 
-  // Register Ragdoll with slightly fluffier tail plume & neck ruff while keeping 100% cat gait & clips!
   CatRig.addAnimal("ragdoll", {
     kind: "cat",
     scale: 1,
@@ -400,33 +202,28 @@
       tailN: 12,
       tailLen: 53,
       tailR0: 5.5,
-      tailR1: 4.5, // Fluffy plume tail!
+      tailR1: 4.5,
     },
     body: {
       pelvis: [15.2, 19.4],
       mid: [14.9, 19.4],
-      chest: [15.4, 17.4], // Plump fluffy ruff
+      chest: [15.4, 17.4],
       neck: [11.6, 13.6],
     },
     paint: paintRagdoll,
     face: paintRagdollNose,
     coats: {
       coco: {
-        label: "Coco (重点色布偶)",
+        label: "Coco (Colorpoint Ragdoll)",
         pattern: "colorpoint",
-        fur: "#F2E7D5",       // Warm ivory-fawn body
-        ruff: "#F7EFE1",      // Creamy neck ruff
-        headBase: "#EFE3CE",
-        saddle: "#DFCCB2",    // Soft toasted fawn back shading
-        pointMid: "#6D4B39",  // Soft seal transition
-        point: "#382218",     // Deep rich seal-brown mask, paws & tail
-        ear: "#321D14",       // Deep seal ears
-        innerEar: "#9B7B6B",
+        fur: "#F2E7D5",
+        pointMid: "#75523F",
+        point: "#382218",
         rim: "#8B7562",
-        eye: "#6EC8FF",       // Luminous sapphire-blue iris ring
+        eye: "#6EC8FF",
         lid: "#2B1810",
-        pupil: "#0B233D",     // Deep sapphire-navy pupil
-        nose: "#1F110B",      // Tiny dark seal nose
+        pupil: "#0B233D",
+        nose: "#1F110B",
         mouth: "#9B3B48",
         spin: [
           [255, 255, 255],
@@ -434,21 +231,16 @@
         ],
       },
       putao: {
-        label: "Putao (纯血布偶)",
+        label: "Putao (Bicolor Ragdoll)",
         pattern: "bicolor",
-        fur: "#FAF8F5",       // Porcelain white tummy & chest
-        ruff: "#FFFFFF",      // Snowy white ruff
-        mitten: "#FAF8F5",    // Four snowy white legs/mittens & inverted-V blaze
-        headBase: "#FAF8F5",
-        saddle: "#8A6A57",    // Warm cocoa-taupe dorsal saddle blanket
-        point: "#684A3A",     // Rich seal-cocoa bicolor mask & fluffy tail
-        ear: "#5C3F31",       // Rich cocoa ears
-        innerEar: "#E8B7BE",  // Soft rosy inner ear fluff
+        fur: "#FAF8F5",
+        saddle: "#8A6A57",
+        point: "#664839",
         rim: "#9A877B",
-        eye: "#58B8FF",       // Crystal sapphire-blue iris ring
+        eye: "#58B8FF",
         lid: "#4B3226",
-        pupil: "#0B2442",     // Deep sapphire pupil
-        nose: "#F297A6",      // Signature rosy baby-pink nose!
+        pupil: "#0B2442",
+        nose: "#F297A6",
         mouth: "#C85A6B",
         spin: [
           [255, 255, 255],

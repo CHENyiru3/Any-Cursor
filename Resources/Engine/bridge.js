@@ -502,8 +502,12 @@
 
     setCoat(coatId) {
       if (!CatRig.COATS[coatId]) return false;
+      const prevAnimal = CatRig.animal;
       CatRig.coat = coatId;
       CatClips.animal = CatRig.animal;
+      if (CatRig.animal !== prevAnimal && typeof controller.refreshAnimal === "function") {
+        controller.refreshAnimal();
+      }
       controller.setScale(effectiveScale());
       return true;
     },
@@ -582,8 +586,11 @@
     stepFrame(dtSec, nowMs) {
       const snap = controller.update(dtSec, nowMs);
       const metrics = this.getCompanionMetrics();
-      const winLeft = snap.x - metrics.anchorX;
-      const winTop = snap.y - metrics.anchorY;
+      // Integer window origin + exact fractional sub-pixel drawing offset eliminates 1px window rounding jitter
+      const winLeft = Math.floor(snap.x - metrics.anchorX);
+      const winTop = Math.floor(snap.y - metrics.anchorY);
+      const drawX = snap.x - winLeft;
+      const drawY = snap.y - winTop;
 
       companionCtx.reset();
 
@@ -613,8 +620,8 @@
       }
 
       CatRig.draw(companionCtx, snap.pose, {
-        x: metrics.anchorX,
-        y: metrics.anchorY,
+        x: drawX,
+        y: drawY,
         scale: snap.scale,
         coat: CatRig.coat,
         view: [0, 0, metrics.width, metrics.height],
@@ -627,6 +634,8 @@
       let cursorLen = 0;
       const cSpec = CursorStyles.get(cursorStyleId);
       const cWinSize = cSpec.windowSize || 96;
+      const curWinLeft = Math.floor(cursorPos.x - cWinSize * 0.5);
+      const curWinTop = Math.floor(cursorPos.y - cWinSize * 0.5);
       if (cSpec.needsOverlay) {
         if (!cursorState && cSpec.init) cursorState = cSpec.init();
         if (cSpec.step) cSpec.step(cursorState, dtSec, cursorPos.x, cursorPos.y);
@@ -635,8 +644,8 @@
           cSpec.draw(
             cursorCtx,
             cursorState,
-            cWinSize * 0.5,
-            cWinSize * 0.5,
+            cursorPos.x - curWinLeft,
+            cursorPos.y - curWinTop,
             cursorPos.x,
             cursorPos.y,
             { scale: cursorScale }
@@ -649,6 +658,8 @@
       return {
         catX: snap.x,
         catY: snap.y,
+        winLeft,
+        winTop,
         winWidth: metrics.width,
         winHeight: metrics.height,
         anchorX: metrics.anchorX,
@@ -657,6 +668,8 @@
         away: snap.away,
         companionCmdLen: companionCtx.len,
         cursorNeedsOverlay: !!cSpec.needsOverlay,
+        cursorWinLeft: curWinLeft,
+        cursorWinTop: curWinTop,
         cursorWinSize: cWinSize,
         cursorX: cursorPos.x,
         cursorY: cursorPos.y,
@@ -664,7 +677,7 @@
       };
     },
 
-    renderPreview(coatId, clipName, normTime, width, height, scale) {
+    renderPreview(coatId, clipName, normTime, width, height, scale, yawArg) {
       previewCtx.reset();
       const savedCoat = CatRig.coat;
       const savedAnimal = CatClips.animal;
@@ -672,9 +685,10 @@
         CatRig.coat = coatId;
         CatClips.animal = CatRig.animal;
       }
+      const yaw = yawArg != null && isFinite(yawArg) ? yawArg : -Math.PI / 4;
       const clip = CatClips.clips[clipName] || CatClips.clips.idle;
-      const pose = clip.pose(normTime % 1, -Math.PI / 4);
-      pose.root.yaw += -Math.PI / 4;
+      const pose = clip.pose(normTime % 1, yaw);
+      pose.root.yaw += yaw;
       CatRig.draw(previewCtx, pose, {
         x: width * 0.5,
         y: height * 0.72,

@@ -2435,6 +2435,66 @@
             }
             e.closePath();
           },
+          paintFields: (e, layers) => {
+            if (!layers || !layers.length || !KA || !hA) return;
+            const total = KA * hA;
+            const fields = layers.map(() => {
+              const arr = new Float32Array(total);
+              arr.fill(20);
+              return arr;
+            });
+            for (let row = 0, idx = 0; row < hA; row++) {
+              const py = tV + row * Kq;
+              for (let col = 0; col < KA; col++, idx++) {
+                if (YA[idx] > 2.6) continue;
+                let bestDepth = -1e9;
+                let bestK = -1;
+                for (let K = 0; K < Z; K++) {
+                  const dx = kq + col * Kq - mA[K];
+                  const dy = py - lq[K];
+                  if (dx * dx + dy * dy > vq[K]) continue;
+                  const h = 1 - (dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K]);
+                  if (h <= 0) continue;
+                  const d = xq[K] + MV[K] * dx + w[K] * dy + rq(h * H[K]);
+                  if (d > bestDepth) {
+                    bestDepth = d;
+                    bestK = K;
+                  }
+                }
+                const px = kq + col * Kq;
+                if (bestK < 0) {
+                  let minU2 = 2.6;
+                  for (let K = 0; K < Z; K++) {
+                    const dx = px - mA[K];
+                    const dy = py - lq[K];
+                    const u2 = dx * dx * aV[K] + 2 * dx * dy * mV[K] + dy * dy * $A[K];
+                    if (u2 < minU2) {
+                      minU2 = u2;
+                      bestK = K;
+                      bestDepth = xq[K] + MV[K] * dx + w[K] * dy;
+                    }
+                  }
+                }
+                if (bestK < 0) continue;
+                const wx = px;
+                const wz = py * B + bestDepth * $;
+                const wy = bestDepth * B - py * $;
+                const winPart = o[bestK];
+                for (let L = 0; L < layers.length; L++) {
+                  fields[L][idx] = layers[L].sdf(wx, wy, wz, winPart, bestK);
+                }
+              }
+            }
+            for (let L = 0; L < layers.length; L++) {
+              _q(fields[L], 1);
+              const contours = Pq(fields[L], 0, 2);
+              if (contours.length) {
+                e.fillStyle = layers[L].color;
+                Xq(e, contours);
+                e.fill();
+              }
+            }
+          },
         },
         $q = {
           solve: (

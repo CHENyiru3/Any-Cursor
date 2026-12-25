@@ -6,6 +6,8 @@ import JavaScriptCore
 struct EngineFrameResult {
     let catX: Double
     let catY: Double
+    let winLeft: Double
+    let winTop: Double
     let winWidth: Double
     let winHeight: Double
     let anchorX: Double
@@ -15,6 +17,8 @@ struct EngineFrameResult {
     let companionBufferPtr: UnsafePointer<Double>?
     let companionCmdLen: Int
     let cursorNeedsOverlay: Bool
+    let cursorWinLeft: Double
+    let cursorWinTop: Double
     let cursorWinSize: Double
     let cursorX: Double
     let cursorY: Double
@@ -224,6 +228,8 @@ final class JSEngineBridge {
         return EngineFrameResult(
             catX: res.forProperty("catX").toDouble(),
             catY: res.forProperty("catY").toDouble(),
+            winLeft: res.forProperty("winLeft").toDouble(),
+            winTop: res.forProperty("winTop").toDouble(),
             winWidth: res.forProperty("winWidth").toDouble(),
             winHeight: res.forProperty("winHeight").toDouble(),
             anchorX: res.forProperty("anchorX").toDouble(),
@@ -233,6 +239,8 @@ final class JSEngineBridge {
             companionBufferPtr: compPtr,
             companionCmdLen: companionCmdLen,
             cursorNeedsOverlay: cursorNeedsOverlay,
+            cursorWinLeft: res.forProperty("cursorWinLeft").toDouble(),
+            cursorWinTop: res.forProperty("cursorWinTop").toDouble(),
             cursorWinSize: res.forProperty("cursorWinSize").toDouble(),
             cursorX: res.forProperty("cursorX").toDouble(),
             cursorY: res.forProperty("cursorY").toDouble(),
@@ -247,11 +255,12 @@ final class JSEngineBridge {
         normTime: Double,
         width: Double,
         height: Double,
-        scale: Double
+        scale: Double,
+        yaw: Double = -.pi / 4
     ) -> (UnsafePointer<Double>?, Int) {
         guard let lenVal = hostBridge.invokeMethod(
             "renderPreview",
-            withArguments: [coatId, clipName, normTime, width, height, scale]
+            withArguments: [coatId, clipName, normTime, width, height, scale, yaw]
         ) else {
             return (nil, 0)
         }
